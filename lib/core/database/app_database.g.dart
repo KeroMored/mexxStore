@@ -47,6 +47,24 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, Item> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _colorMeta = const VerificationMeta('color');
+  @override
+  late final GeneratedColumn<String> color = GeneratedColumn<String>(
+    'color',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
+  @override
+  late final GeneratedColumn<String> size = GeneratedColumn<String>(
+    'size',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _priceMeta = const VerificationMeta('price');
   @override
   late final GeneratedColumn<double> price = GeneratedColumn<double>(
@@ -151,24 +169,6 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, Item> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
-  );
-  static const VerificationMeta _colorMeta = const VerificationMeta('color');
-  @override
-  late final GeneratedColumn<String> color = GeneratedColumn<String>(
-    'color',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
-  @override
-  late final GeneratedColumn<String> size = GeneratedColumn<String>(
-    'size',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
   );
   @override
   List<GeneratedColumn> get $columns => [
@@ -449,9 +449,7 @@ class Item extends DataClass implements Insertable<Item> {
       color: color == null && nullToAbsent
           ? const Value.absent()
           : Value(color),
-      size: size == null && nullToAbsent
-          ? const Value.absent()
-          : Value(size),
+      size: size == null && nullToAbsent ? const Value.absent() : Value(size),
       price: Value(price),
       purchasePrice: purchasePrice == null && nullToAbsent
           ? const Value.absent()
@@ -826,6 +824,514 @@ class ItemsCompanion extends UpdateCompanion<Item> {
           ..write('bundlePurchasePrice: $bundlePurchasePrice, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AvailableColorsTable extends AvailableColors
+    with TableInfo<$AvailableColorsTable, AvailableColor> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AvailableColorsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _colorNameMeta = const VerificationMeta(
+    'colorName',
+  );
+  @override
+  late final GeneratedColumn<String> colorName = GeneratedColumn<String>(
+    'color_name',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 50,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, colorName, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'available_colors';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AvailableColor> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('color_name')) {
+      context.handle(
+        _colorNameMeta,
+        colorName.isAcceptableOrUnknown(data['color_name']!, _colorNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_colorNameMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AvailableColor map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AvailableColor(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      colorName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}color_name'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $AvailableColorsTable createAlias(String alias) {
+    return $AvailableColorsTable(attachedDatabase, alias);
+  }
+}
+
+class AvailableColor extends DataClass implements Insertable<AvailableColor> {
+  final int id;
+  final String colorName;
+  final DateTime createdAt;
+  const AvailableColor({
+    required this.id,
+    required this.colorName,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['color_name'] = Variable<String>(colorName);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  AvailableColorsCompanion toCompanion(bool nullToAbsent) {
+    return AvailableColorsCompanion(
+      id: Value(id),
+      colorName: Value(colorName),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory AvailableColor.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AvailableColor(
+      id: serializer.fromJson<int>(json['id']),
+      colorName: serializer.fromJson<String>(json['colorName']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'colorName': serializer.toJson<String>(colorName),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  AvailableColor copyWith({int? id, String? colorName, DateTime? createdAt}) =>
+      AvailableColor(
+        id: id ?? this.id,
+        colorName: colorName ?? this.colorName,
+        createdAt: createdAt ?? this.createdAt,
+      );
+  AvailableColor copyWithCompanion(AvailableColorsCompanion data) {
+    return AvailableColor(
+      id: data.id.present ? data.id.value : this.id,
+      colorName: data.colorName.present ? data.colorName.value : this.colorName,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AvailableColor(')
+          ..write('id: $id, ')
+          ..write('colorName: $colorName, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, colorName, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AvailableColor &&
+          other.id == this.id &&
+          other.colorName == this.colorName &&
+          other.createdAt == this.createdAt);
+}
+
+class AvailableColorsCompanion extends UpdateCompanion<AvailableColor> {
+  final Value<int> id;
+  final Value<String> colorName;
+  final Value<DateTime> createdAt;
+  const AvailableColorsCompanion({
+    this.id = const Value.absent(),
+    this.colorName = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  AvailableColorsCompanion.insert({
+    this.id = const Value.absent(),
+    required String colorName,
+    this.createdAt = const Value.absent(),
+  }) : colorName = Value(colorName);
+  static Insertable<AvailableColor> custom({
+    Expression<int>? id,
+    Expression<String>? colorName,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (colorName != null) 'color_name': colorName,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  AvailableColorsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? colorName,
+    Value<DateTime>? createdAt,
+  }) {
+    return AvailableColorsCompanion(
+      id: id ?? this.id,
+      colorName: colorName ?? this.colorName,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (colorName.present) {
+      map['color_name'] = Variable<String>(colorName.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AvailableColorsCompanion(')
+          ..write('id: $id, ')
+          ..write('colorName: $colorName, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AvailableSizesTable extends AvailableSizes
+    with TableInfo<$AvailableSizesTable, AvailableSize> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AvailableSizesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _sizeNameMeta = const VerificationMeta(
+    'sizeName',
+  );
+  @override
+  late final GeneratedColumn<String> sizeName = GeneratedColumn<String>(
+    'size_name',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 50,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, sizeName, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'available_sizes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AvailableSize> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('size_name')) {
+      context.handle(
+        _sizeNameMeta,
+        sizeName.isAcceptableOrUnknown(data['size_name']!, _sizeNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sizeNameMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AvailableSize map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AvailableSize(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      sizeName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}size_name'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $AvailableSizesTable createAlias(String alias) {
+    return $AvailableSizesTable(attachedDatabase, alias);
+  }
+}
+
+class AvailableSize extends DataClass implements Insertable<AvailableSize> {
+  final int id;
+  final String sizeName;
+  final DateTime createdAt;
+  const AvailableSize({
+    required this.id,
+    required this.sizeName,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['size_name'] = Variable<String>(sizeName);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  AvailableSizesCompanion toCompanion(bool nullToAbsent) {
+    return AvailableSizesCompanion(
+      id: Value(id),
+      sizeName: Value(sizeName),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory AvailableSize.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AvailableSize(
+      id: serializer.fromJson<int>(json['id']),
+      sizeName: serializer.fromJson<String>(json['sizeName']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'sizeName': serializer.toJson<String>(sizeName),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  AvailableSize copyWith({int? id, String? sizeName, DateTime? createdAt}) =>
+      AvailableSize(
+        id: id ?? this.id,
+        sizeName: sizeName ?? this.sizeName,
+        createdAt: createdAt ?? this.createdAt,
+      );
+  AvailableSize copyWithCompanion(AvailableSizesCompanion data) {
+    return AvailableSize(
+      id: data.id.present ? data.id.value : this.id,
+      sizeName: data.sizeName.present ? data.sizeName.value : this.sizeName,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AvailableSize(')
+          ..write('id: $id, ')
+          ..write('sizeName: $sizeName, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, sizeName, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AvailableSize &&
+          other.id == this.id &&
+          other.sizeName == this.sizeName &&
+          other.createdAt == this.createdAt);
+}
+
+class AvailableSizesCompanion extends UpdateCompanion<AvailableSize> {
+  final Value<int> id;
+  final Value<String> sizeName;
+  final Value<DateTime> createdAt;
+  const AvailableSizesCompanion({
+    this.id = const Value.absent(),
+    this.sizeName = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  AvailableSizesCompanion.insert({
+    this.id = const Value.absent(),
+    required String sizeName,
+    this.createdAt = const Value.absent(),
+  }) : sizeName = Value(sizeName);
+  static Insertable<AvailableSize> custom({
+    Expression<int>? id,
+    Expression<String>? sizeName,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (sizeName != null) 'size_name': sizeName,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  AvailableSizesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? sizeName,
+    Value<DateTime>? createdAt,
+  }) {
+    return AvailableSizesCompanion(
+      id: id ?? this.id,
+      sizeName: sizeName ?? this.sizeName,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (sizeName.present) {
+      map['size_name'] = Variable<String>(sizeName.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AvailableSizesCompanion(')
+          ..write('id: $id, ')
+          ..write('sizeName: $sizeName, ')
+          ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
@@ -1778,546 +2284,6 @@ class UsersCompanion extends UpdateCompanion<User> {
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt, ')
           ..write('lastLogin: $lastLogin')
-          ..write(')'))
-        .toString();
-  }
-}
-
-// ==================== AVAILABLE COLOR DATA CLASS ====================
-class AvailableColor extends DataClass implements Insertable<AvailableColor> {
-  final int id;
-  final String colorName;
-  final DateTime createdAt;
-  
-  const AvailableColor({
-    required this.id,
-    required this.colorName,
-    required this.createdAt,
-  });
-  
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['id'] = Variable<int>(id);
-    map['color_name'] = Variable<String>(colorName);
-    map['created_at'] = Variable<DateTime>(createdAt);
-    return map;
-  }
-  
-  AvailableColorsCompanion toCompanion(bool nullToAbsent) {
-    return AvailableColorsCompanion(
-      id: Value(id),
-      colorName: Value(colorName),
-      createdAt: Value(createdAt),
-    );
-  }
-  
-  factory AvailableColor.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return AvailableColor(
-      id: serializer.fromJson<int>(json['id']),
-      colorName: serializer.fromJson<String>(json['colorName']),
-      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
-    );
-  }
-  
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'id': serializer.toJson<int>(id),
-      'colorName': serializer.toJson<String>(colorName),
-      'createdAt': serializer.toJson<DateTime>(createdAt),
-    };
-  }
-  
-  AvailableColor copyWith({
-    int? id,
-    String? colorName,
-    DateTime? createdAt,
-  }) => AvailableColor(
-    id: id ?? this.id,
-    colorName: colorName ?? this.colorName,
-    createdAt: createdAt ?? this.createdAt,
-  );
-  
-  AvailableColor copyWithCompanion(AvailableColorsCompanion data) {
-    return AvailableColor(
-      id: data.id.present ? data.id.value : this.id,
-      colorName: data.colorName.present ? data.colorName.value : this.colorName,
-      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
-    );
-  }
-  
-  @override
-  String toString() {
-    return (StringBuffer('AvailableColor(')
-          ..write('id: $id, ')
-          ..write('colorName: $colorName, ')
-          ..write('createdAt: $createdAt')
-          ..write(')'))
-        .toString();
-  }
-  
-  @override
-  int get hashCode => Object.hash(id, colorName, createdAt);
-  
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is AvailableColor &&
-          other.id == this.id &&
-          other.colorName == this.colorName &&
-          other.createdAt == this.createdAt);
-}
-
-// ==================== AVAILABLE SIZE DATA CLASS ====================
-class AvailableSize extends DataClass implements Insertable<AvailableSize> {
-  final int id;
-  final String sizeName;
-  final DateTime createdAt;
-  
-  const AvailableSize({
-    required this.id,
-    required this.sizeName,
-    required this.createdAt,
-  });
-  
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['id'] = Variable<int>(id);
-    map['size_name'] = Variable<String>(sizeName);
-    map['created_at'] = Variable<DateTime>(createdAt);
-    return map;
-  }
-  
-  AvailableSizesCompanion toCompanion(bool nullToAbsent) {
-    return AvailableSizesCompanion(
-      id: Value(id),
-      sizeName: Value(sizeName),
-      createdAt: Value(createdAt),
-    );
-  }
-  
-  factory AvailableSize.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return AvailableSize(
-      id: serializer.fromJson<int>(json['id']),
-      sizeName: serializer.fromJson<String>(json['sizeName']),
-      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
-    );
-  }
-  
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'id': serializer.toJson<int>(id),
-      'sizeName': serializer.toJson<String>(sizeName),
-      'createdAt': serializer.toJson<DateTime>(createdAt),
-    };
-  }
-  
-  AvailableSize copyWith({
-    int? id,
-    String? sizeName,
-    DateTime? createdAt,
-  }) => AvailableSize(
-    id: id ?? this.id,
-    sizeName: sizeName ?? this.sizeName,
-    createdAt: createdAt ?? this.createdAt,
-  );
-  
-  AvailableSize copyWithCompanion(AvailableSizesCompanion data) {
-    return AvailableSize(
-      id: data.id.present ? data.id.value : this.id,
-      sizeName: data.sizeName.present ? data.sizeName.value : this.sizeName,
-      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
-    );
-  }
-  
-  @override
-  String toString() {
-    return (StringBuffer('AvailableSize(')
-          ..write('id: $id, ')
-          ..write('sizeName: $sizeName, ')
-          ..write('createdAt: $createdAt')
-          ..write(')'))
-        .toString();
-  }
-  
-  @override
-  int get hashCode => Object.hash(id, sizeName, createdAt);
-  
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is AvailableSize &&
-          other.id == this.id &&
-          other.sizeName == this.sizeName &&
-          other.createdAt == this.createdAt);
-}
-
-// ==================== AVAILABLE COLORS TABLE ====================
-class $AvailableColorsTable extends AvailableColors with TableInfo<$AvailableColorsTable, AvailableColor> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $AvailableColorsTable(this.attachedDatabase, [this._alias]);
-  
-  static const VerificationMeta _idMeta = const VerificationMeta('id');
-  @override
-  late final GeneratedColumn<int> id = GeneratedColumn<int>(
-    'id',
-    aliasedName,
-    false,
-    hasAutoIncrement: true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'PRIMARY KEY AUTOINCREMENT',
-    ),
-  );
-  
-  static const VerificationMeta _colorNameMeta = const VerificationMeta('colorName');
-  @override
-  late final GeneratedColumn<String> colorName = GeneratedColumn<String>(
-    'color_name',
-    aliasedName,
-    false,
-    additionalChecks: GeneratedColumn.checkTextLength(
-      minTextLength: 1,
-      maxTextLength: 50,
-    ),
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
-  );
-  
-  static const VerificationMeta _createdAtMeta = const VerificationMeta('createdAt');
-  @override
-  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
-    'created_at',
-    aliasedName,
-    false,
-    type: DriftSqlType.dateTime,
-    requiredDuringInsert: false,
-    defaultValue: currentDateAndTime,
-  );
-  
-  @override
-  List<GeneratedColumn> get $columns => [id, colorName, createdAt];
-  
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'available_colors';
-  
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<AvailableColor> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('id')) {
-      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
-    }
-    if (data.containsKey('color_name')) {
-      context.handle(
-        _colorNameMeta,
-        colorName.isAcceptableOrUnknown(data['color_name']!, _colorNameMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_colorNameMeta);
-    }
-    if (data.containsKey('created_at')) {
-      context.handle(
-        _createdAtMeta,
-        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
-      );
-    }
-    return context;
-  }
-  
-  @override
-  Set<GeneratedColumn> get $primaryKey => {id};
-  
-  @override
-  AvailableColor map(Map<String, dynamic> data, {String? tablePrefix}) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return AvailableColor(
-      id: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}id'],
-      )!,
-      colorName: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}color_name'],
-      )!,
-      createdAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.dateTime,
-        data['${effectivePrefix}created_at'],
-      )!,
-    );
-  }
-  
-  @override
-  $AvailableColorsTable createAlias(String alias) {
-    return $AvailableColorsTable(attachedDatabase, alias);
-  }
-}
-
-class AvailableColorsCompanion extends UpdateCompanion<AvailableColor> {
-  final Value<int> id;
-  final Value<String> colorName;
-  final Value<DateTime> createdAt;
-  
-  const AvailableColorsCompanion({
-    this.id = const Value.absent(),
-    this.colorName = const Value.absent(),
-    this.createdAt = const Value.absent(),
-  });
-  
-  AvailableColorsCompanion.insert({
-    this.id = const Value.absent(),
-    required String colorName,
-    this.createdAt = const Value.absent(),
-  }) : colorName = Value(colorName);
-  
-  static Insertable<AvailableColor> custom({
-    Expression<int>? id,
-    Expression<String>? colorName,
-    Expression<DateTime>? createdAt,
-  }) {
-    return RawValuesInsertable({
-      if (id != null) 'id': id,
-      if (colorName != null) 'color_name': colorName,
-      if (createdAt != null) 'created_at': createdAt,
-    });
-  }
-  
-  AvailableColorsCompanion copyWith({
-    Value<int>? id,
-    Value<String>? colorName,
-    Value<DateTime>? createdAt,
-  }) {
-    return AvailableColorsCompanion(
-      id: id ?? this.id,
-      colorName: colorName ?? this.colorName,
-      createdAt: createdAt ?? this.createdAt,
-    );
-  }
-  
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (id.present) {
-      map['id'] = Variable<int>(id.value);
-    }
-    if (colorName.present) {
-      map['color_name'] = Variable<String>(colorName.value);
-    }
-    if (createdAt.present) {
-      map['created_at'] = Variable<DateTime>(createdAt.value);
-    }
-    return map;
-  }
-  
-  @override
-  String toString() {
-    return (StringBuffer('AvailableColorsCompanion(')
-          ..write('id: $id, ')
-          ..write('colorName: $colorName, ')
-          ..write('createdAt: $createdAt')
-          ..write(')'))
-        .toString();
-  }
-}
-
-// ==================== AVAILABLE SIZES TABLE ====================
-class $AvailableSizesTable extends AvailableSizes with TableInfo<$AvailableSizesTable, AvailableSize> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $AvailableSizesTable(this.attachedDatabase, [this._alias]);
-  
-  static const VerificationMeta _idMeta = const VerificationMeta('id');
-  @override
-  late final GeneratedColumn<int> id = GeneratedColumn<int>(
-    'id',
-    aliasedName,
-    false,
-    hasAutoIncrement: true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'PRIMARY KEY AUTOINCREMENT',
-    ),
-  );
-  
-  static const VerificationMeta _sizeNameMeta = const VerificationMeta('sizeName');
-  @override
-  late final GeneratedColumn<String> sizeName = GeneratedColumn<String>(
-    'size_name',
-    aliasedName,
-    false,
-    additionalChecks: GeneratedColumn.checkTextLength(
-      minTextLength: 1,
-      maxTextLength: 50,
-    ),
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
-  );
-  
-  static const VerificationMeta _createdAtMeta = const VerificationMeta('createdAt');
-  @override
-  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
-    'created_at',
-    aliasedName,
-    false,
-    type: DriftSqlType.dateTime,
-    requiredDuringInsert: false,
-    defaultValue: currentDateAndTime,
-  );
-  
-  @override
-  List<GeneratedColumn> get $columns => [id, sizeName, createdAt];
-  
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'available_sizes';
-  
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<AvailableSize> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('id')) {
-      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
-    }
-    if (data.containsKey('size_name')) {
-      context.handle(
-        _sizeNameMeta,
-        sizeName.isAcceptableOrUnknown(data['size_name']!, _sizeNameMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_sizeNameMeta);
-    }
-    if (data.containsKey('created_at')) {
-      context.handle(
-        _createdAtMeta,
-        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
-      );
-    }
-    return context;
-  }
-  
-  @override
-  Set<GeneratedColumn> get $primaryKey => {id};
-  
-  @override
-  AvailableSize map(Map<String, dynamic> data, {String? tablePrefix}) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return AvailableSize(
-      id: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}id'],
-      )!,
-      sizeName: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}size_name'],
-      )!,
-      createdAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.dateTime,
-        data['${effectivePrefix}created_at'],
-      )!,
-    );
-  }
-  
-  @override
-  $AvailableSizesTable createAlias(String alias) {
-    return $AvailableSizesTable(attachedDatabase, alias);
-  }
-}
-
-class AvailableSizesCompanion extends UpdateCompanion<AvailableSize> {
-  final Value<int> id;
-  final Value<String> sizeName;
-  final Value<DateTime> createdAt;
-  
-  const AvailableSizesCompanion({
-    this.id = const Value.absent(),
-    this.sizeName = const Value.absent(),
-    this.createdAt = const Value.absent(),
-  });
-  
-  AvailableSizesCompanion.insert({
-    this.id = const Value.absent(),
-    required String sizeName,
-    this.createdAt = const Value.absent(),
-  }) : sizeName = Value(sizeName);
-  
-  static Insertable<AvailableSize> custom({
-    Expression<int>? id,
-    Expression<String>? sizeName,
-    Expression<DateTime>? createdAt,
-  }) {
-    return RawValuesInsertable({
-      if (id != null) 'id': id,
-      if (sizeName != null) 'size_name': sizeName,
-      if (createdAt != null) 'created_at': createdAt,
-    });
-  }
-  
-  AvailableSizesCompanion copyWith({
-    Value<int>? id,
-    Value<String>? sizeName,
-    Value<DateTime>? createdAt,
-  }) {
-    return AvailableSizesCompanion(
-      id: id ?? this.id,
-      sizeName: sizeName ?? this.sizeName,
-      createdAt: createdAt ?? this.createdAt,
-    );
-  }
-  
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (id.present) {
-      map['id'] = Variable<int>(id.value);
-    }
-    if (sizeName.present) {
-      map['size_name'] = Variable<String>(sizeName.value);
-    }
-    if (createdAt.present) {
-      map['created_at'] = Variable<DateTime>(createdAt.value);
-    }
-    return map;
-  }
-  
-  @override
-  String toString() {
-    return (StringBuffer('AvailableSizesCompanion(')
-          ..write('id: $id, ')
-          ..write('sizeName: $sizeName, ')
-          ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
@@ -6944,6 +6910,24 @@ class $PurchaseItemsTable extends PurchaseItems
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _colorMeta = const VerificationMeta('color');
+  @override
+  late final GeneratedColumn<String> color = GeneratedColumn<String>(
+    'color',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
+  @override
+  late final GeneratedColumn<String> size = GeneratedColumn<String>(
+    'size',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _qtyMeta = const VerificationMeta('qty');
   @override
   late final GeneratedColumn<int> qty = GeneratedColumn<int>(
@@ -6982,6 +6966,8 @@ class $PurchaseItemsTable extends PurchaseItems
     itemId,
     itemCode,
     itemName,
+    color,
+    size,
     qty,
     costPrice,
     lineTotal,
@@ -7030,6 +7016,18 @@ class $PurchaseItemsTable extends PurchaseItems
       );
     } else if (isInserting) {
       context.missing(_itemNameMeta);
+    }
+    if (data.containsKey('color')) {
+      context.handle(
+        _colorMeta,
+        color.isAcceptableOrUnknown(data['color']!, _colorMeta),
+      );
+    }
+    if (data.containsKey('size')) {
+      context.handle(
+        _sizeMeta,
+        size.isAcceptableOrUnknown(data['size']!, _sizeMeta),
+      );
     }
     if (data.containsKey('qty')) {
       context.handle(
@@ -7084,6 +7082,14 @@ class $PurchaseItemsTable extends PurchaseItems
         DriftSqlType.string,
         data['${effectivePrefix}item_name'],
       )!,
+      color: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}color'],
+      ),
+      size: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}size'],
+      ),
       qty: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}qty'],
@@ -7111,6 +7117,8 @@ class PurchaseItem extends DataClass implements Insertable<PurchaseItem> {
   final int? itemId;
   final String itemCode;
   final String itemName;
+  final String? color;
+  final String? size;
   final int qty;
   final double costPrice;
   final double lineTotal;
@@ -7120,6 +7128,8 @@ class PurchaseItem extends DataClass implements Insertable<PurchaseItem> {
     this.itemId,
     required this.itemCode,
     required this.itemName,
+    this.color,
+    this.size,
     required this.qty,
     required this.costPrice,
     required this.lineTotal,
@@ -7134,6 +7144,12 @@ class PurchaseItem extends DataClass implements Insertable<PurchaseItem> {
     }
     map['item_code'] = Variable<String>(itemCode);
     map['item_name'] = Variable<String>(itemName);
+    if (!nullToAbsent || color != null) {
+      map['color'] = Variable<String>(color);
+    }
+    if (!nullToAbsent || size != null) {
+      map['size'] = Variable<String>(size);
+    }
     map['qty'] = Variable<int>(qty);
     map['cost_price'] = Variable<double>(costPrice);
     map['line_total'] = Variable<double>(lineTotal);
@@ -7149,6 +7165,10 @@ class PurchaseItem extends DataClass implements Insertable<PurchaseItem> {
           : Value(itemId),
       itemCode: Value(itemCode),
       itemName: Value(itemName),
+      color: color == null && nullToAbsent
+          ? const Value.absent()
+          : Value(color),
+      size: size == null && nullToAbsent ? const Value.absent() : Value(size),
       qty: Value(qty),
       costPrice: Value(costPrice),
       lineTotal: Value(lineTotal),
@@ -7166,6 +7186,8 @@ class PurchaseItem extends DataClass implements Insertable<PurchaseItem> {
       itemId: serializer.fromJson<int?>(json['itemId']),
       itemCode: serializer.fromJson<String>(json['itemCode']),
       itemName: serializer.fromJson<String>(json['itemName']),
+      color: serializer.fromJson<String?>(json['color']),
+      size: serializer.fromJson<String?>(json['size']),
       qty: serializer.fromJson<int>(json['qty']),
       costPrice: serializer.fromJson<double>(json['costPrice']),
       lineTotal: serializer.fromJson<double>(json['lineTotal']),
@@ -7180,6 +7202,8 @@ class PurchaseItem extends DataClass implements Insertable<PurchaseItem> {
       'itemId': serializer.toJson<int?>(itemId),
       'itemCode': serializer.toJson<String>(itemCode),
       'itemName': serializer.toJson<String>(itemName),
+      'color': serializer.toJson<String?>(color),
+      'size': serializer.toJson<String?>(size),
       'qty': serializer.toJson<int>(qty),
       'costPrice': serializer.toJson<double>(costPrice),
       'lineTotal': serializer.toJson<double>(lineTotal),
@@ -7192,6 +7216,8 @@ class PurchaseItem extends DataClass implements Insertable<PurchaseItem> {
     Value<int?> itemId = const Value.absent(),
     String? itemCode,
     String? itemName,
+    Value<String?> color = const Value.absent(),
+    Value<String?> size = const Value.absent(),
     int? qty,
     double? costPrice,
     double? lineTotal,
@@ -7201,6 +7227,8 @@ class PurchaseItem extends DataClass implements Insertable<PurchaseItem> {
     itemId: itemId.present ? itemId.value : this.itemId,
     itemCode: itemCode ?? this.itemCode,
     itemName: itemName ?? this.itemName,
+    color: color.present ? color.value : this.color,
+    size: size.present ? size.value : this.size,
     qty: qty ?? this.qty,
     costPrice: costPrice ?? this.costPrice,
     lineTotal: lineTotal ?? this.lineTotal,
@@ -7214,6 +7242,8 @@ class PurchaseItem extends DataClass implements Insertable<PurchaseItem> {
       itemId: data.itemId.present ? data.itemId.value : this.itemId,
       itemCode: data.itemCode.present ? data.itemCode.value : this.itemCode,
       itemName: data.itemName.present ? data.itemName.value : this.itemName,
+      color: data.color.present ? data.color.value : this.color,
+      size: data.size.present ? data.size.value : this.size,
       qty: data.qty.present ? data.qty.value : this.qty,
       costPrice: data.costPrice.present ? data.costPrice.value : this.costPrice,
       lineTotal: data.lineTotal.present ? data.lineTotal.value : this.lineTotal,
@@ -7228,6 +7258,8 @@ class PurchaseItem extends DataClass implements Insertable<PurchaseItem> {
           ..write('itemId: $itemId, ')
           ..write('itemCode: $itemCode, ')
           ..write('itemName: $itemName, ')
+          ..write('color: $color, ')
+          ..write('size: $size, ')
           ..write('qty: $qty, ')
           ..write('costPrice: $costPrice, ')
           ..write('lineTotal: $lineTotal')
@@ -7242,6 +7274,8 @@ class PurchaseItem extends DataClass implements Insertable<PurchaseItem> {
     itemId,
     itemCode,
     itemName,
+    color,
+    size,
     qty,
     costPrice,
     lineTotal,
@@ -7255,6 +7289,8 @@ class PurchaseItem extends DataClass implements Insertable<PurchaseItem> {
           other.itemId == this.itemId &&
           other.itemCode == this.itemCode &&
           other.itemName == this.itemName &&
+          other.color == this.color &&
+          other.size == this.size &&
           other.qty == this.qty &&
           other.costPrice == this.costPrice &&
           other.lineTotal == this.lineTotal);
@@ -7266,6 +7302,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItem> {
   final Value<int?> itemId;
   final Value<String> itemCode;
   final Value<String> itemName;
+  final Value<String?> color;
+  final Value<String?> size;
   final Value<int> qty;
   final Value<double> costPrice;
   final Value<double> lineTotal;
@@ -7275,6 +7313,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItem> {
     this.itemId = const Value.absent(),
     this.itemCode = const Value.absent(),
     this.itemName = const Value.absent(),
+    this.color = const Value.absent(),
+    this.size = const Value.absent(),
     this.qty = const Value.absent(),
     this.costPrice = const Value.absent(),
     this.lineTotal = const Value.absent(),
@@ -7285,6 +7325,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItem> {
     this.itemId = const Value.absent(),
     required String itemCode,
     required String itemName,
+    this.color = const Value.absent(),
+    this.size = const Value.absent(),
     required int qty,
     required double costPrice,
     required double lineTotal,
@@ -7300,6 +7342,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItem> {
     Expression<int>? itemId,
     Expression<String>? itemCode,
     Expression<String>? itemName,
+    Expression<String>? color,
+    Expression<String>? size,
     Expression<int>? qty,
     Expression<double>? costPrice,
     Expression<double>? lineTotal,
@@ -7310,6 +7354,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItem> {
       if (itemId != null) 'item_id': itemId,
       if (itemCode != null) 'item_code': itemCode,
       if (itemName != null) 'item_name': itemName,
+      if (color != null) 'color': color,
+      if (size != null) 'size': size,
       if (qty != null) 'qty': qty,
       if (costPrice != null) 'cost_price': costPrice,
       if (lineTotal != null) 'line_total': lineTotal,
@@ -7322,6 +7368,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItem> {
     Value<int?>? itemId,
     Value<String>? itemCode,
     Value<String>? itemName,
+    Value<String?>? color,
+    Value<String?>? size,
     Value<int>? qty,
     Value<double>? costPrice,
     Value<double>? lineTotal,
@@ -7332,6 +7380,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItem> {
       itemId: itemId ?? this.itemId,
       itemCode: itemCode ?? this.itemCode,
       itemName: itemName ?? this.itemName,
+      color: color ?? this.color,
+      size: size ?? this.size,
       qty: qty ?? this.qty,
       costPrice: costPrice ?? this.costPrice,
       lineTotal: lineTotal ?? this.lineTotal,
@@ -7356,6 +7406,12 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItem> {
     if (itemName.present) {
       map['item_name'] = Variable<String>(itemName.value);
     }
+    if (color.present) {
+      map['color'] = Variable<String>(color.value);
+    }
+    if (size.present) {
+      map['size'] = Variable<String>(size.value);
+    }
     if (qty.present) {
       map['qty'] = Variable<int>(qty.value);
     }
@@ -7376,6 +7432,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItem> {
           ..write('itemId: $itemId, ')
           ..write('itemCode: $itemCode, ')
           ..write('itemName: $itemName, ')
+          ..write('color: $color, ')
+          ..write('size: $size, ')
           ..write('qty: $qty, ')
           ..write('costPrice: $costPrice, ')
           ..write('lineTotal: $lineTotal')
@@ -7388,7 +7446,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $ItemsTable items = $ItemsTable(this);
-  late final $AvailableColorsTable availableColors = $AvailableColorsTable(this);
+  late final $AvailableColorsTable availableColors = $AvailableColorsTable(
+    this,
+  );
   late final $AvailableSizesTable availableSizes = $AvailableSizesTable(this);
   late final $CustomersTable customers = $CustomersTable(this);
   late final $UsersTable users = $UsersTable(this);
@@ -7721,6 +7781,16 @@ class $$ItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get size => $composableBuilder(
+    column: $table.size,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get price => $composableBuilder(
     column: $table.price,
     builder: (column) => ColumnOrderings(column),
@@ -7784,6 +7854,12 @@ class $$ItemsTableAnnotationComposer
 
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get color =>
+      $composableBuilder(column: $table.color, builder: (column) => column);
+
+  GeneratedColumn<String> get size =>
+      $composableBuilder(column: $table.size, builder: (column) => column);
 
   GeneratedColumn<double> get price =>
       $composableBuilder(column: $table.price, builder: (column) => column);
@@ -8096,6 +8172,326 @@ typedef $$ItemsTableProcessedTableManager =
         bool returnItemsRefs,
         bool purchaseItemsRefs,
       })
+    >;
+typedef $$AvailableColorsTableCreateCompanionBuilder =
+    AvailableColorsCompanion Function({
+      Value<int> id,
+      required String colorName,
+      Value<DateTime> createdAt,
+    });
+typedef $$AvailableColorsTableUpdateCompanionBuilder =
+    AvailableColorsCompanion Function({
+      Value<int> id,
+      Value<String> colorName,
+      Value<DateTime> createdAt,
+    });
+
+class $$AvailableColorsTableFilterComposer
+    extends Composer<_$AppDatabase, $AvailableColorsTable> {
+  $$AvailableColorsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get colorName => $composableBuilder(
+    column: $table.colorName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AvailableColorsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AvailableColorsTable> {
+  $$AvailableColorsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get colorName => $composableBuilder(
+    column: $table.colorName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AvailableColorsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AvailableColorsTable> {
+  $$AvailableColorsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get colorName =>
+      $composableBuilder(column: $table.colorName, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$AvailableColorsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AvailableColorsTable,
+          AvailableColor,
+          $$AvailableColorsTableFilterComposer,
+          $$AvailableColorsTableOrderingComposer,
+          $$AvailableColorsTableAnnotationComposer,
+          $$AvailableColorsTableCreateCompanionBuilder,
+          $$AvailableColorsTableUpdateCompanionBuilder,
+          (
+            AvailableColor,
+            BaseReferences<
+              _$AppDatabase,
+              $AvailableColorsTable,
+              AvailableColor
+            >,
+          ),
+          AvailableColor,
+          PrefetchHooks Function()
+        > {
+  $$AvailableColorsTableTableManager(
+    _$AppDatabase db,
+    $AvailableColorsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AvailableColorsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AvailableColorsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AvailableColorsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> colorName = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => AvailableColorsCompanion(
+                id: id,
+                colorName: colorName,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String colorName,
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => AvailableColorsCompanion.insert(
+                id: id,
+                colorName: colorName,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AvailableColorsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AvailableColorsTable,
+      AvailableColor,
+      $$AvailableColorsTableFilterComposer,
+      $$AvailableColorsTableOrderingComposer,
+      $$AvailableColorsTableAnnotationComposer,
+      $$AvailableColorsTableCreateCompanionBuilder,
+      $$AvailableColorsTableUpdateCompanionBuilder,
+      (
+        AvailableColor,
+        BaseReferences<_$AppDatabase, $AvailableColorsTable, AvailableColor>,
+      ),
+      AvailableColor,
+      PrefetchHooks Function()
+    >;
+typedef $$AvailableSizesTableCreateCompanionBuilder =
+    AvailableSizesCompanion Function({
+      Value<int> id,
+      required String sizeName,
+      Value<DateTime> createdAt,
+    });
+typedef $$AvailableSizesTableUpdateCompanionBuilder =
+    AvailableSizesCompanion Function({
+      Value<int> id,
+      Value<String> sizeName,
+      Value<DateTime> createdAt,
+    });
+
+class $$AvailableSizesTableFilterComposer
+    extends Composer<_$AppDatabase, $AvailableSizesTable> {
+  $$AvailableSizesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sizeName => $composableBuilder(
+    column: $table.sizeName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AvailableSizesTableOrderingComposer
+    extends Composer<_$AppDatabase, $AvailableSizesTable> {
+  $$AvailableSizesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sizeName => $composableBuilder(
+    column: $table.sizeName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AvailableSizesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AvailableSizesTable> {
+  $$AvailableSizesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get sizeName =>
+      $composableBuilder(column: $table.sizeName, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$AvailableSizesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AvailableSizesTable,
+          AvailableSize,
+          $$AvailableSizesTableFilterComposer,
+          $$AvailableSizesTableOrderingComposer,
+          $$AvailableSizesTableAnnotationComposer,
+          $$AvailableSizesTableCreateCompanionBuilder,
+          $$AvailableSizesTableUpdateCompanionBuilder,
+          (
+            AvailableSize,
+            BaseReferences<_$AppDatabase, $AvailableSizesTable, AvailableSize>,
+          ),
+          AvailableSize,
+          PrefetchHooks Function()
+        > {
+  $$AvailableSizesTableTableManager(
+    _$AppDatabase db,
+    $AvailableSizesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AvailableSizesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AvailableSizesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AvailableSizesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> sizeName = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => AvailableSizesCompanion(
+                id: id,
+                sizeName: sizeName,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String sizeName,
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => AvailableSizesCompanion.insert(
+                id: id,
+                sizeName: sizeName,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AvailableSizesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AvailableSizesTable,
+      AvailableSize,
+      $$AvailableSizesTableFilterComposer,
+      $$AvailableSizesTableOrderingComposer,
+      $$AvailableSizesTableAnnotationComposer,
+      $$AvailableSizesTableCreateCompanionBuilder,
+      $$AvailableSizesTableUpdateCompanionBuilder,
+      (
+        AvailableSize,
+        BaseReferences<_$AppDatabase, $AvailableSizesTable, AvailableSize>,
+      ),
+      AvailableSize,
+      PrefetchHooks Function()
     >;
 typedef $$CustomersTableCreateCompanionBuilder =
     CustomersCompanion Function({
@@ -13381,6 +13777,8 @@ typedef $$PurchaseItemsTableCreateCompanionBuilder =
       Value<int?> itemId,
       required String itemCode,
       required String itemName,
+      Value<String?> color,
+      Value<String?> size,
       required int qty,
       required double costPrice,
       required double lineTotal,
@@ -13392,6 +13790,8 @@ typedef $$PurchaseItemsTableUpdateCompanionBuilder =
       Value<int?> itemId,
       Value<String> itemCode,
       Value<String> itemName,
+      Value<String?> color,
+      Value<String?> size,
       Value<int> qty,
       Value<double> costPrice,
       Value<double> lineTotal,
@@ -13464,6 +13864,16 @@ class $$PurchaseItemsTableFilterComposer
 
   ColumnFilters<String> get itemName => $composableBuilder(
     column: $table.itemName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get size => $composableBuilder(
+    column: $table.size,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -13553,6 +13963,16 @@ class $$PurchaseItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get color => $composableBuilder(
+    column: $table.color,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get size => $composableBuilder(
+    column: $table.size,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get qty => $composableBuilder(
     column: $table.qty,
     builder: (column) => ColumnOrderings(column),
@@ -13632,6 +14052,12 @@ class $$PurchaseItemsTableAnnotationComposer
 
   GeneratedColumn<String> get itemName =>
       $composableBuilder(column: $table.itemName, builder: (column) => column);
+
+  GeneratedColumn<String> get color =>
+      $composableBuilder(column: $table.color, builder: (column) => column);
+
+  GeneratedColumn<String> get size =>
+      $composableBuilder(column: $table.size, builder: (column) => column);
 
   GeneratedColumn<int> get qty =>
       $composableBuilder(column: $table.qty, builder: (column) => column);
@@ -13722,6 +14148,8 @@ class $$PurchaseItemsTableTableManager
                 Value<int?> itemId = const Value.absent(),
                 Value<String> itemCode = const Value.absent(),
                 Value<String> itemName = const Value.absent(),
+                Value<String?> color = const Value.absent(),
+                Value<String?> size = const Value.absent(),
                 Value<int> qty = const Value.absent(),
                 Value<double> costPrice = const Value.absent(),
                 Value<double> lineTotal = const Value.absent(),
@@ -13731,6 +14159,8 @@ class $$PurchaseItemsTableTableManager
                 itemId: itemId,
                 itemCode: itemCode,
                 itemName: itemName,
+                color: color,
+                size: size,
                 qty: qty,
                 costPrice: costPrice,
                 lineTotal: lineTotal,
@@ -13742,6 +14172,8 @@ class $$PurchaseItemsTableTableManager
                 Value<int?> itemId = const Value.absent(),
                 required String itemCode,
                 required String itemName,
+                Value<String?> color = const Value.absent(),
+                Value<String?> size = const Value.absent(),
                 required int qty,
                 required double costPrice,
                 required double lineTotal,
@@ -13751,6 +14183,8 @@ class $$PurchaseItemsTableTableManager
                 itemId: itemId,
                 itemCode: itemCode,
                 itemName: itemName,
+                color: color,
+                size: size,
                 qty: qty,
                 costPrice: costPrice,
                 lineTotal: lineTotal,
@@ -13841,6 +14275,10 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$ItemsTableTableManager get items =>
       $$ItemsTableTableManager(_db, _db.items);
+  $$AvailableColorsTableTableManager get availableColors =>
+      $$AvailableColorsTableTableManager(_db, _db.availableColors);
+  $$AvailableSizesTableTableManager get availableSizes =>
+      $$AvailableSizesTableTableManager(_db, _db.availableSizes);
   $$CustomersTableTableManager get customers =>
       $$CustomersTableTableManager(_db, _db.customers);
   $$UsersTableTableManager get users =>

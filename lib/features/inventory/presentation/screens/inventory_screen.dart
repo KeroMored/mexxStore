@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:win32/win32.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/utils/label_printer.dart';
+import 'new_purchase_order_screen.dart';
+import 'purchase_orders_screen.dart';
 
 class InventoryScreen extends StatefulWidget {
   final AppDatabase database;
@@ -172,6 +175,115 @@ class _InventoryScreenState extends State<InventoryScreen> {
         _showError('حدث خطأ أثناء البحث: $e');
       }
     }
+  }
+
+  // ✅ تسجيل بضاعة واردة (طلبية جديدة)
+  Future<void> _openNewPurchaseOrder() async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => NewPurchaseOrderScreen(
+          database: widget.database,
+          currentUser: widget.currentUser,
+        ),
+      ),
+    );
+    if (saved == true) {
+      await _loadItems(refresh: true);
+    }
+  }
+
+  // ✅ قائمة الطلبيات
+  Future<void> _openPurchaseOrders() async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => PurchaseOrdersScreen(
+          database: widget.database,
+          currentUser: widget.currentUser,
+        ),
+      ),
+    );
+    await _loadItems(refresh: true);
+  }
+
+  // ✅ طباعة باركود صنف بعدد قطع يختاره المستخدم
+  Future<void> _printItemBarcodes(Item item) async {
+    final controller = TextEditingController(text: '1');
+    final qty = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('طباعة باركود: ${item.name}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'الكود: ${item.code} • السعر: ${item.price.toStringAsFixed(2)} ج.م',
+              style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'عدد الملصقات',
+                border: OutlineInputBorder(),
+                suffixText: 'ملصق',
+              ),
+              onSubmitted: (value) {
+                final n = int.tryParse(value);
+                if (n != null && n > 0) Navigator.pop(ctx, n);
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          ElevatedButton.icon(
+            onPressed: () {
+              final n = int.tryParse(controller.text.trim());
+              if (n == null || n <= 0) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(
+                    content: Text('أدخل عدداً صحيحاً أكبر من صفر'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+                return;
+              }
+              Navigator.pop(ctx, n);
+            },
+            icon: const Icon(Icons.print),
+            label: const Text('طباعة'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (qty == null || qty <= 0) return;
+    if (!mounted) return;
+
+    final variant = [
+      if (item.color != null && item.color!.trim().isNotEmpty) item.color!.trim(),
+      if (item.size != null && item.size!.trim().isNotEmpty) item.size!.trim(),
+    ].join(' / ');
+
+    await LabelPrinter.printLabels(
+      context,
+      LabelPrinter.repeat(
+        LabelData(
+          code: item.code,
+          name: item.name,
+          variant: variant.isEmpty ? null : variant,
+          price: item.price,
+        ),
+        qty,
+      ),
+    );
   }
 
   Future<void> _deleteItem(Item item) async {
@@ -846,6 +958,20 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
+                        // ✅ طباعة باركود الصنف من نافذة التفاصيل
+                        if (isExistingItem) ...[
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              final Item existing = item;
+                              final current = await widget.database.getItemById(existing.id);
+                              if (!context.mounted) return;
+                              await _printItemBarcodes(current ?? existing);
+                            },
+                            icon: const Icon(Icons.print),
+                            label: const Text('طباعة باركود', style: TextStyle(fontSize: 15)),
+                          ),
+                          const SizedBox(width: 12),
+                        ],
                         TextButton(
                           onPressed: () => Navigator.pop(context),
                           child: const Text('إلغاء', style: TextStyle(fontSize: 16)),
@@ -1069,9 +1195,22 @@ class _InventoryScreenState extends State<InventoryScreen> {
             ],
           ),
           IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: () => _showItemDialog(), // ✅ فتح dialog فاضية للإضافة
-            tooltip: 'إضافة منتج جديد',
+            icon: const Icon(Icons.receipt_long),
+            onPressed: _openPurchaseOrders,
+            tooltip: 'الطلبيات',
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: ElevatedButton.icon(
+              // ✅ زر الإضافة أصبح: تسجيل بضاعة واردة (طلبية)
+              onPressed: _openNewPurchaseOrder,
+              icon: const Icon(Icons.add),
+              label: const Text('طلبية جديدة'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(context).primaryColor,
+                foregroundColor: Colors.white,
+              ),
+            ),
           ),
           IconButton(
             icon: const Icon(Icons.refresh),

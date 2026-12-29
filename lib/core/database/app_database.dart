@@ -200,6 +200,9 @@ class PurchaseItems extends Table {
   IntColumn get itemId => integer().nullable().references(Items, #id)();
   TextColumn get itemCode => text()();
   TextColumn get itemName => text()();
+  // ✅ لقطة اللون والمقاس وقت وصول الطلبية (لا تتغير لو تغيّر الصنف بعد ذلك)
+  TextColumn get color => text().nullable()();
+  TextColumn get size => text().nullable()();
   IntColumn get qty => integer()();
   RealColumn get costPrice => real()(); // سعر الشراء
   RealColumn get lineTotal => real()();
@@ -226,8 +229,11 @@ class PurchaseItems extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(impl.connect());
 
+  /// ✅ للاختبارات: قاعدة بيانات على executor مخصص (مثل الذاكرة)
+  AppDatabase.forTesting(super.executor);
+
   @override
-  int get schemaVersion => 8; // ✅ Updated to version 8 - added available_colors and available_sizes tables
+  int get schemaVersion => 9; // ✅ Version 9 - added color/size snapshot to purchase_items (طلبيات)
 
   @override
   MigrationStrategy get migration {
@@ -300,6 +306,17 @@ class AppDatabase extends _$AppDatabase {
         );
         await m.database.customStatement(
           'CREATE INDEX idx_audit_logs_entity ON audit_logs(entity_type, entity_id);',
+        );
+        
+        // Purchase items indexes (طلبيات)
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_purchase_items_purchase_id ON purchase_items(purchase_id);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_purchases_date ON purchases(date DESC);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_purchase_items_item_id ON purchase_items(item_id);',
         );
         
         // Customers indexes
@@ -390,6 +407,19 @@ class AppDatabase extends _$AppDatabase {
           // ✅ Migration from version 5/6 to 7: Add color and size fields
           await m.addColumn(items, items.color);
           await m.addColumn(items, items.size);
+        }
+        
+        if (from < 9) {
+          // ✅ Migration from version 8 to 9: لون ومقاس الصنف داخل سطور الطلبية
+          await m.addColumn(purchaseItems, purchaseItems.color);
+          await m.addColumn(purchaseItems, purchaseItems.size);
+          
+          await m.database.customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_purchase_items_purchase_id ON purchase_items(purchase_id);',
+          );
+          await m.database.customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_purchase_items_item_id ON purchase_items(item_id);',
+          );
         }
         
         if (from < 8) {
@@ -1030,6 +1060,109 @@ class AppDatabase extends _$AppDatabase {
   // ==================== PURCHASE ITEMS QUERIES ====================
   Future<List<PurchaseItem>> getPurchaseItems(int purchaseId) =>
       (select(purchaseItems)..where((pi) => pi.purchaseId.equals(purchaseId))).get();
+
+  /// ✅ تعديل سطر طلبية (سعر الشراء/البيانات) بدون أي مساس بالمخزون
+  Future<bool> updatePurchaseItem(PurchaseItemsCompanion item) =>
+      update(purchaseItems).replace(item);
+
+  // ==================== PURCHASE ORDERS (الطلبيات) ====================
+
+  /// ✅ قائمة الطلبيات مُصفّحة (الأحدث أولاً)
+  Future<List<Purchase>> getPurchasesPaginated({int limit = 20, int offset = 0}) =>
+      (select(purchases)
+            // ✅ نعرض فقط الطلبيات التي بها أصناف
+            ..where((p) => p.id.isInQuery(
+                  selectOnly(purchaseItems)
+                    ..addColumns([purchaseItems.purchaseId]),
+                ))
+            ..orderBy([
+              (p) => OrderingTerm.desc(p.date),
+              (p) => OrderingTerm.desc(p.id),
+            ])
+            ..limit(limit, offset: offset))
+          .get();
+
+  /// ✅ عدد الطلبيات (للترقيم)
+  Future<int> getPurchasesCount() async {
+    final query = selectOnly(purchases)..addColumns([purchases.id.count()]);
+    query.where(purchases.id.isInQuery(
+      selectOnly(purchaseItems)..addColumns([purchaseItems.purchaseId]),
+    ));
+    final result = await query.getSingle();
+    return result.read(purchases.id.count()) ?? 0;
+  }
+
+  /// ✅ ملخص كل طلبية: عدد الأسطر وعدد القطع (استعلام واحد لقائمة الطلبيات)
+  Future<Map<int, ({int lines, int qty})>> getPurchaseSummaries(
+    List<int> purchaseIds,
+  ) async {
+    if (purchaseIds.isEmpty) return {};
+
+    final query = selectOnly(purchaseItems)
+      ..addColumns([
+        purchaseItems.purchaseId,
+        purchaseItems.id.count(),
+        purchaseItems.qty.sum(),
+      ])
+      ..where(purchaseItems.purchaseId.isIn(purchaseIds))
+      ..groupBy([purchaseItems.purchaseId]);
+
+    final rows = await query.get();
+    final result = <int, ({int lines, int qty})>{};
+    for (final row in rows) {
+      final id = row.read(purchaseItems.purchaseId);
+      if (id == null) continue;
+      result[id] = (
+        lines: row.read(purchaseItems.id.count()) ?? 0,
+        qty: row.read(purchaseItems.qty.sum()) ?? 0,
+      );
+    }
+    return result;
+  }
+
+  /// ✅ الوحدات المبيعة من صنف بين تاريخين
+  /// المرتجعات تُخصم تلقائياً لأن كميتها في سطور البيع سالبة
+  Future<int> getSoldQtyForItem(
+    int itemId,
+    DateTime from, [
+    DateTime? to,
+  ]) async {
+    final query = selectOnly(saleItems)..addColumns([saleItems.qty.sum()]);
+    query.join([innerJoin(sales, sales.id.equalsExp(saleItems.saleId))]);
+    query.where(saleItems.itemId.equals(itemId));
+    query.where(sales.date.isBiggerOrEqualValue(from));
+    if (to != null) {
+      query.where(sales.date.isSmallerThanValue(to));
+    }
+
+    final row = await query.getSingle();
+    return row.read(saleItems.qty.sum()) ?? 0;
+  }
+
+  /// ✅ تاريخ أول طلبية تالية تحتوي نفس الصنف
+  /// بها نحدد نهاية فترة «ما تم بيعه من هذه الطلبية» حتى لا نعدّ نفس القطع مرتين
+  Future<DateTime?> getNextPurchaseDateForItem(
+    int itemId,
+    DateTime after,
+    int excludePurchaseId,
+  ) async {
+    final query = selectOnly(purchases)
+      ..addColumns([purchases.date])
+      ..join([
+        innerJoin(
+          purchaseItems,
+          purchaseItems.purchaseId.equalsExp(purchases.id),
+        )
+      ])
+      ..where(purchaseItems.itemId.equals(itemId))
+      ..where(purchases.date.isBiggerThanValue(after))
+      ..where(purchases.id.equals(excludePurchaseId).not())
+      ..orderBy([OrderingTerm.asc(purchases.date)])
+      ..limit(1);
+
+    final row = await query.getSingleOrNull();
+    return row?.read(purchases.date);
+  }
   
   Future<int> insertPurchaseItem(PurchaseItemsCompanion item) =>
       into(purchaseItems).insert(item);
