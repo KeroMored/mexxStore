@@ -1,0 +1,900 @@
+﻿import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:drift/drift.dart' as drift;
+import 'package:win32/win32.dart';
+import '../../../../core/database/app_database.dart';
+import '../../../../core/utils/thermal_printer.dart' as thermal;
+
+class PosScreen extends StatefulWidget {
+  final AppDatabase database;
+  final User currentUser;
+
+  const PosScreen({
+    Key? key,
+    required this.database,
+    required this.currentUser,
+  }) : super(key: key);
+
+  @override
+  State<PosScreen> createState() => _PosScreenState();
+}
+
+class _PosScreenState extends State<PosScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _discountController = TextEditingController(text: '0');
+  final FocusNode _searchFocusNode = FocusNode();
+  
+  final List<CartItem> _cart = [];
+  List<Item> _searchResults = [];
+  bool _isSearching = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // âœ… Focus Ø¹Ù„Ù‰ Ù…Ø±Ø¨Ø¹ Ø§Ù„Ø¨Ø­Ø« Ø¹Ù†Ø¯ Ø¨Ù†Ø§Ø¡ Ø§Ù„ØµÙØ­Ø©
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _searchFocusNode.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _discountController.dispose();
+    _searchFocusNode.dispose();
+    super.dispose();
+  }
+
+  double get _subtotal => _cart.fold(0.0, (sum, item) => sum + (item.price * item.qty));
+  double get _discount => double.tryParse(_discountController.text) ?? 0.0;
+  double get _total => _subtotal - _discount;
+
+  void _searchItems(String query) async {
+    if (query.isEmpty) {
+      setState(() {
+        _searchResults = [];
+        _isSearching = false;
+      });
+      return;
+    }
+    setState(() => _isSearching = true);
+    
+    // Bundle feature disabled - only search by item code
+    /* BUNDLE SEARCH DISABLED
+    final bundleMatch = await widget.database.getItemByBundleBarcode(query);
+    if (bundleMatch != null && bundleMatch.bundleQty != null && bundleMatch.bundlePrice != null) {
+      _addBundleToCart(bundleMatch);
+      _searchController.clear();
+      setState(() {
+        _searchResults = [];
+        _isSearching = false;
+      });
+      return;
+    }
+    */
+    
+    // âœ… 1. Check for exact code match (for barcode scanner)
+    final exactMatch = await widget.database.getItemByCode(query);
+    if (exactMatch != null) {
+      // Auto-add to cart if exact barcode match
+      _addToCart(exactMatch);
+      _searchController.clear();
+      setState(() {
+        _searchResults = [];
+        _isSearching = false;
+      });
+      return;
+    }
+    
+      // âœ… 2. Otherwise do normal search (limit to 50 results for performance)
+    final results = await widget.database.searchItems(query, limit: 50);
+    setState(() {
+      _searchResults = results;
+      _isSearching = false;
+    });
+  }
+  
+  /* BUNDLE FEATURE DISABLED
+  // âœ… Add bundle to cart (Ø§Ù„Ø¹Ø±Ø¶ Ø§Ù„ÙƒØ§Ù…Ù„)
+  void _addBundleToCart(Item item) {
+    final bundleQty = item.bundleQty!;
+    final bundlePrice = item.bundlePrice!;
+    final bundleUnitPrice = bundlePrice / bundleQty; // Ø³Ø¹Ø± Ø§Ù„Ù‚Ø·Ø¹Ø© ÙÙŠ Ø§Ù„Ø¹Ø±Ø¶
+    
+    setState(() {
+      // Check if enough stock for bundle
+      if (item.stockQty < bundleQty) {
+        _showError('Ø§Ù„Ù…Ø®Ø²ÙˆÙ† Ø§Ù„Ù…ØªØ§Ø­ (${item.stockQty}) Ø£Ù‚Ù„ Ù…Ù† ÙƒÙ…ÙŠØ© Ø§Ù„Ø¹Ø±Ø¶ ($bundleQty)');
+        return;
+      }
+      
+      final existingIndex = _cart.indexWhere((ci) => ci.itemId == item.id);
+      if (existingIndex != -1) {
+        final currentItem = _cart[existingIndex];
+        final newQty = currentItem.qty + bundleQty;
+        if (newQty > item.stockQty) {
+          _showError('Ø§Ù„ÙƒÙ…ÙŠØ© Ø§Ù„Ù…ØªØ§Ø­Ø© ÙÙŠ Ø§Ù„Ù…Ø®Ø²Ù†: ${item.stockQty}');
+          return;
+        }
+        
+        // âœ… Replace with new CartItem if price is different (bundle vs individual)
+        if ((currentItem.price - bundleUnitPrice).abs() > 0.01) {
+          // Different prices - add as separate entry with bundle name
+          _cart.add(CartItem(
+            itemId: item.id,
+            code: item.code,
+            name: '${item.name} (Ø¹Ø±Ø¶ $bundleQty Ù‚Ø·Ø¹)', // âœ… Ø¹Ø±Ø¶ Ø§Ù„Ø¹Ø¯Ø¯
+            price: bundleUnitPrice,
+            qty: bundleQty,
+            availableStock: item.stockQty,
+          ));
+        } else {
+          // Same price - just add quantity
+          _cart[existingIndex] = CartItem(
+            itemId: currentItem.itemId,
+            code: currentItem.code,
+            name: currentItem.name,
+            price: currentItem.price,
+            qty: newQty,
+            availableStock: currentItem.availableStock,
+          );
+        }
+      } else {
+        // Add new cart item with bundle quantity and bundle unit price
+        _cart.add(CartItem(
+          itemId: item.id,
+          code: item.code,
+          name: '${item.name} (Ø¹Ø±Ø¶ $bundleQty Ù‚Ø·Ø¹)', // âœ… Ø¹Ø±Ø¶ Ø§Ù„Ø¹Ø¯Ø¯
+          price: bundleUnitPrice,
+          qty: bundleQty,
+          availableStock: item.stockQty,
+        ));
+      }
+      _searchController.clear();
+      _searchResults = [];
+    });
+    
+    // âœ… Re-focus search box
+    Future.delayed(const Duration(milliseconds: 100), () {
+      if (mounted) {
+        _searchFocusNode.requestFocus();
+      }
+    });
+  }
+  */ // END BUNDLE FEATURE
+
+  void _addToCart(Item item) {
+    setState(() {
+      final existingIndex = _cart.indexWhere((ci) => ci.itemId == item.id);
+      if (existingIndex != -1) {
+        if (_cart[existingIndex].qty + 1 > item.stockQty) {
+          _showError('Ø§Ù„ÙƒÙ…ÙŠØ© Ø§Ù„Ù…ØªØ§Ø­Ø© ÙÙŠ Ø§Ù„Ù…Ø®Ø²Ù†: ${item.stockQty}');
+          return;
+        }
+        _cart[existingIndex].qty++;
+      } else {
+        if (item.stockQty < 1) {
+          _showError('Ø§Ù„ØµÙ†Ù ØºÙŠØ± Ù…ØªÙˆÙØ± ÙÙŠ Ø§Ù„Ù…Ø®Ø²Ù†');
+          return;
+        }
+        _cart.add(CartItem(
+          itemId: item.id,
+          code: item.code,
+          name: item.name,
+          color: item.color, // âœ… Ø§Ù„Ù„ÙˆÙ†
+          size: item.size, // âœ… Ø§Ù„Ù…Ù‚Ø§Ø³
+          price: item.price,
+          qty: 1,
+          availableStock: item.stockQty,
+        ));
+      }
+      _searchController.clear();
+      _searchResults = [];
+    });
+    // âœ… Ø¥Ø¹Ø§Ø¯Ø© Focus Ù„Ù…Ø±Ø¨Ø¹ Ø§Ù„Ø¨Ø­Ø« Ø¨Ø¹Ø¯ Ø¥Ø¶Ø§ÙØ© Ù…Ù†ØªØ¬
+    Future.delayed(const Duration(milliseconds: 100), () {
+      if (mounted) {
+        _searchFocusNode.requestFocus();
+      }
+    });
+  }
+
+  // âœ… NEW: Dialog to enter quantity directly
+  void _showQuantityDialog(int index) {
+    final cartItem = _cart[index];
+    final qtyController = TextEditingController(text: cartItem.qty.toString());
+    
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('ØªØ¹Ø¯ÙŠÙ„ Ø§Ù„ÙƒÙ…ÙŠØ©'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              cartItem.name,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Ø§Ù„Ù…ØªØ§Ø­ ÙÙŠ Ø§Ù„Ù…Ø®Ø²Ù†: ${cartItem.availableStock}',
+              style: TextStyle(color: Colors.grey[600], fontSize: 14),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: qtyController,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Ø§Ù„ÙƒÙ…ÙŠØ©',
+                border: OutlineInputBorder(),
+                suffixText: 'Ù‚Ø·Ø¹Ø©',
+              ),
+              onSubmitted: (value) {
+                final newQty = int.tryParse(value);
+                if (newQty == null || newQty < 1) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('ÙŠØ¬Ø¨ Ø¥Ø¯Ø®Ø§Ù„ Ø¹Ø¯Ø¯ ØµØ­ÙŠØ­ Ø£ÙƒØ¨Ø± Ù…Ù† ØµÙØ±'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                  return;
+                }
+                if (newQty > cartItem.availableStock) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Ø§Ù„ÙƒÙ…ÙŠØ© Ø§Ù„Ù…ØªØ§Ø­Ø© ÙÙŠ Ø§Ù„Ù…Ø®Ø²Ù†: ${cartItem.availableStock}'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                  return;
+                }
+                Navigator.pop(context);
+                _updateCartQty(index, newQty);
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Ø¥Ù„ØºØ§Ø¡'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final newQty = int.tryParse(qtyController.text);
+              if (newQty == null || newQty < 1) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('ÙŠØ¬Ø¨ Ø¥Ø¯Ø®Ø§Ù„ Ø¹Ø¯Ø¯ ØµØ­ÙŠØ­ Ø£ÙƒØ¨Ø± Ù…Ù† ØµÙØ±'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+                return;
+              }
+              if (newQty > cartItem.availableStock) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Ø§Ù„ÙƒÙ…ÙŠØ© Ø§Ù„Ù…ØªØ§Ø­Ø© ÙÙŠ Ø§Ù„Ù…Ø®Ø²Ù†: ${cartItem.availableStock}'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+                return;
+              }
+              Navigator.pop(context);
+              _updateCartQty(index, newQty);
+            },
+            child: const Text('ØªØ£ÙƒÙŠØ¯'),
+          ),
+        ],
+      ),
+    );
+  }
+  
+  void _updateCartQty(int index, int newQty) {
+    if (newQty < 1) {
+      _removeFromCart(index);
+      return;
+    }
+    final cartItem = _cart[index];
+    if (newQty > cartItem.availableStock) {
+      _showError('Ø§Ù„ÙƒÙ…ÙŠØ© Ø§Ù„Ù…ØªØ§Ø­Ø© ÙÙŠ Ø§Ù„Ù…Ø®Ø²Ù†: ${cartItem.availableStock}');
+      return;
+    }
+    setState(() => _cart[index].qty = newQty);
+  }
+
+  void _removeFromCart(int index) => setState(() => _cart.removeAt(index));
+
+  void _clearCart() {
+    setState(() {
+      _cart.clear();
+      _discountController.text = '0';
+    });
+    // âœ… Ø¥Ø¹Ø§Ø¯Ø© Focus Ù„Ù…Ø±Ø¨Ø¹ Ø§Ù„Ø¨Ø­Ø«
+    Future.delayed(const Duration(milliseconds: 100), () {
+      if (mounted) {
+        _searchFocusNode.requestFocus();
+      }
+    });
+  }
+
+  // âœ… Ø§Ù„Ø¨ÙŠØ¹ Ù…Ø¹ Ø·Ø¨Ø§Ø¹Ø© Ù…Ø¨Ø§Ø´Ø±Ø© Ø¹Ù„Ù‰ Ø§Ù„Ø·Ø§Ø¨Ø¹Ø© Ø§Ù„Ø­Ø±Ø§Ø±ÙŠØ©
+  Future<void> _completeSaleWithPrint() async {
+    if (_cart.isEmpty) {
+      _showError('Ø§Ù„Ø³Ù„Ø© ÙØ§Ø±ØºØ©');
+      return;
+    }
+    if (_total <= 0) {
+      _showError('Ø§Ù„Ù…Ø¨Ù„Øº Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ ÙŠØ¬Ø¨ Ø£Ù† ÙŠÙƒÙˆÙ† Ø£ÙƒØ¨Ø± Ù…Ù† ØµÙØ±');
+      return;
+    }
+    try {
+      final barcode = 'INV${DateTime.now().millisecondsSinceEpoch}';
+      final saleId = await widget.database.insertSale(SalesCompanion.insert(
+        date: DateTime.now(),
+        subtotal: _subtotal,
+        discount: drift.Value(_discount),
+        total: _total,
+        customerName: const drift.Value(null), // âœ… No customer name
+        barcode: barcode,
+        userId: drift.Value(widget.currentUser.id),
+      ));
+      
+      final saleItemsList = <SaleItem>[];
+      for (final cartItem in _cart) {
+        await widget.database.insertSaleItem(SaleItemsCompanion.insert(
+          saleId: saleId, itemId: cartItem.itemId, itemCode: cartItem.code, itemName: cartItem.name,
+          qty: cartItem.qty, price: cartItem.price, lineTotal: cartItem.price * cartItem.qty,
+        ));
+        saleItemsList.add(SaleItem(
+          id: 0, saleId: saleId, itemId: cartItem.itemId, itemCode: cartItem.code,
+          itemName: cartItem.name, qty: cartItem.qty, price: cartItem.price,
+          lineTotal: cartItem.price * cartItem.qty,
+        ));
+        final item = await widget.database.getItemById(cartItem.itemId);
+        if (item != null) {
+          await widget.database.updateItem(ItemsCompanion.insert(
+            id: drift.Value(item.id), code: item.code, name: item.name, price: item.price,
+            stockQty: drift.Value(item.stockQty - cartItem.qty), updatedAt: drift.Value(DateTime.now()),
+          ));
+        }
+      }
+      
+      if (mounted) {
+        final sale = Sale(
+          id: saleId, date: DateTime.now(), subtotal: _subtotal, discount: _discount,
+          total: _total, customerName: null, // âœ… No customer name
+          barcode: barcode, userId: widget.currentUser.id, createdAt: DateTime.now(),
+        );
+        
+        _clearCart();
+        
+        // âœ… Ø·Ø¨Ø§Ø¹Ø© Ù…Ø¨Ø§Ø´Ø±Ø© Ø¹Ù„Ù‰ Ø§Ù„Ø·Ø§Ø¨Ø¹Ø© Ø§Ù„Ø­Ø±Ø§Ø±ÙŠØ©
+        await thermal.ThermalPrinter.printThermalInvoice(
+          context,
+          sale,
+          saleItemsList,
+          widget.database, // âœ… Pass database
+        );
+      }
+    } catch (e) {
+      _showError('Ø­Ø¯Ø« Ø®Ø·Ø£: $e');
+    }
+  }
+
+  // âœ… Ø§Ù„Ø¨ÙŠØ¹ Ø¨Ø¯ÙˆÙ† Ø·Ø¨Ø§Ø¹Ø©
+  Future<void> _completeSaleWithoutPrint() async {
+    if (_cart.isEmpty) {
+      _showError('Ø§Ù„Ø³Ù„Ø© ÙØ§Ø±ØºØ©');
+      return;
+    }
+    if (_total <= 0) {
+      _showError('Ø§Ù„Ù…Ø¨Ù„Øº Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ ÙŠØ¬Ø¨ Ø£Ù† ÙŠÙƒÙˆÙ† Ø£ÙƒØ¨Ø± Ù…Ù† ØµÙØ±');
+      return;
+    }
+    try {
+      final barcode = 'INV${DateTime.now().millisecondsSinceEpoch}';
+      final saleId = await widget.database.insertSale(SalesCompanion.insert(
+        date: DateTime.now(),
+        subtotal: _subtotal,
+        discount: drift.Value(_discount),
+        total: _total,
+        customerName: const drift.Value(null), // âœ… No customer name
+        barcode: barcode,
+        userId: drift.Value(widget.currentUser.id),
+      ));
+      
+      for (final cartItem in _cart) {
+        await widget.database.insertSaleItem(SaleItemsCompanion.insert(
+          saleId: saleId, itemId: cartItem.itemId, itemCode: cartItem.code, itemName: cartItem.name,
+          qty: cartItem.qty, price: cartItem.price, lineTotal: cartItem.price * cartItem.qty,
+        ));
+        final item = await widget.database.getItemById(cartItem.itemId);
+        if (item != null) {
+          await widget.database.updateItem(ItemsCompanion.insert(
+            id: drift.Value(item.id), code: item.code, name: item.name, price: item.price,
+            stockQty: drift.Value(item.stockQty - cartItem.qty), updatedAt: drift.Value(DateTime.now()),
+          ));
+        }
+      }
+      
+      if (mounted) {
+        _clearCart();
+      }
+    } catch (e) {
+      _showError('Ø­Ø¯Ø« Ø®Ø·Ø£: $e');
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), backgroundColor: Colors.red));
+  }
+
+  // âœ… Ø¯Ø§Ù„Ø© Ø¬Ø¯ÙŠØ¯Ø© Ù„ØªØ¹Ø¯ÙŠÙ„ Ø³Ø¹Ø± Ø§Ù„Ù…Ù†ØªØ¬ ÙÙŠ Ø§Ù„ÙØ§ØªÙˆØ±Ø© Ø§Ù„Ø­Ø§Ù„ÙŠØ© ÙÙ‚Ø·
+  Future<void> _editCartItemPrice(int index) async {
+    final cartItem = _cart[index];
+    final priceController = TextEditingController(text: cartItem.price.toStringAsFixed(2));
+
+    final newPrice = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ØªØ¹Ø¯ÙŠÙ„ Ø³Ø¹Ø± Ø§Ù„Ù…Ù†ØªØ¬'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              cartItem.name,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Ø§Ù„Ø³Ø¹Ø± Ø§Ù„Ø£ØµÙ„ÙŠ: ${cartItem.price.toStringAsFixed(2)} Ø¬.Ù…',
+              style: TextStyle(color: Colors.grey[600], fontSize: 14),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: priceController,
+              decoration: const InputDecoration(
+                labelText: 'Ø§Ù„Ø³Ø¹Ø± Ø§Ù„Ø¬Ø¯ÙŠØ¯',
+                border: OutlineInputBorder(),
+                suffixText: 'Ø¬.Ù…',
+                prefixIcon: Icon(Icons.edit),
+              ),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+              ],
+              autofocus: true,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Ù…Ù„Ø§Ø­Ø¸Ø©: Ø§Ù„ØªØ¹Ø¯ÙŠÙ„ Ù„Ù„ÙØ§ØªÙˆØ±Ø© Ø§Ù„Ø­Ø§Ù„ÙŠØ© ÙÙ‚Ø·',
+              style: TextStyle(color: Colors.orange[700], fontSize: 12),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Ø¥Ù„ØºØ§Ø¡'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final price = double.tryParse(priceController.text);
+              if (price != null && price > 0) {
+                Navigator.pop(ctx, price);
+              } else {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(
+                    content: Text('ÙŠØ±Ø¬Ù‰ Ø¥Ø¯Ø®Ø§Ù„ Ø³Ø¹Ø± ØµØ­ÙŠØ­'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+            child: const Text('ØªØ£ÙƒÙŠØ¯'),
+          ),
+        ],
+      ),
+    );
+
+    if (newPrice != null) {
+      setState(() {
+        _cart[index] = CartItem(
+          itemId: cartItem.itemId,
+          code: cartItem.code,
+          name: cartItem.name,
+          color: cartItem.color, // âœ… Ø§Ù„Ù„ÙˆÙ†
+          size: cartItem.size, // âœ… Ø§Ù„Ù…Ù‚Ø§Ø³
+          price: newPrice,
+          qty: cartItem.qty,
+          availableStock: cartItem.availableStock,
+        );
+      });
+    }
+  }
+
+  // âœ… Helper function to switch keyboard to Arabic
+  void _switchToArabicKeyboard() {
+    try {
+      // Get Arabic keyboard layout (0x0401 = Arabic (Saudi Arabia))
+      // Using the correct format for keyboard layout identifier
+      final arabicLayout = TEXT('00000401'); // Arabic keyboard layout ID
+      final hkl = LoadKeyboardLayout(arabicLayout, KLF_ACTIVATE);
+      if (hkl != 0) {
+        ActivateKeyboardLayout(hkl, 0);
+      }
+      free(arabicLayout);
+    } catch (e) {
+      // Silently fail if keyboard switch is not available
+      debugPrint('Failed to switch keyboard: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // âœ… ØªØ¨Ø¯ÙŠÙ„ Ø§Ù„Ù„ØºØ© Ù„Ù„Ø¹Ø±Ø¨ÙŠ Ø¹Ù†Ø¯ Ø¨Ù†Ø§Ø¡ Ø§Ù„ØµÙØ­Ø©
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _switchToArabicKeyboard();
+    });
+    
+    return Scaffold(
+          appBar: AppBar(
+            title: const Text('Ù†Ù‚Ø·Ø© Ø§Ù„Ø¨ÙŠØ¹'),
+            actions: [
+              if (_cart.isNotEmpty)
+                IconButton(
+                  icon: const Icon(Icons.clear_all),
+                  onPressed: _clearCart,
+                  tooltip: 'Ù…Ø³Ø­ Ø§Ù„Ø³Ù„Ø©',
+                ),
+            ],
+          ),
+          body: Row(
+            children: [
+              Expanded(
+            flex: 2,
+            child: Column(
+              children: [
+                // âœ… Search Box Only (at the top)
+                Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: TextField(
+                    controller: _searchController,
+                    focusNode: _searchFocusNode,
+                    decoration: InputDecoration(
+                      hintText: 'Ø§Ù…Ø³Ø­ Ø§Ù„Ø¨Ø§Ø±ÙƒÙˆØ¯ Ø£Ùˆ Ø§Ø¨Ø­Ø« Ø¹Ù† ØµÙ†Ù...', 
+                      prefixIcon: const Icon(Icons.qr_code_scanner),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                      suffixIcon: _searchController.text.isNotEmpty 
+                        ? IconButton(
+                            icon: const Icon(Icons.clear), 
+                            onPressed: () { 
+                              _searchController.clear(); 
+                              _searchItems(''); 
+                            }
+                          ) 
+                        : null,
+                    ),
+                    onChanged: _searchItems,
+                    onSubmitted: (value) {
+                      if (value.isNotEmpty) {
+                        _searchItems(value);
+                      }
+                      // âœ… Ø¥Ø¹Ø§Ø¯Ø© focus Ø¨Ø¹Ø¯ Ø§Ù„Ù€ submit
+                      Future.delayed(const Duration(milliseconds: 100), () {
+                        if (mounted) {
+                          _searchFocusNode.requestFocus();
+                        }
+                      });
+                    },
+                    onTap: _switchToArabicKeyboard,
+                  ),
+                ),
+                
+                // âœ… Search Results / Product List (expanded to fill space)
+                Expanded(
+                  child: _isSearching
+                      ? const Center(child: CircularProgressIndicator())
+                      : _searchResults.isEmpty && _searchController.text.isNotEmpty
+                          ? const Center(child: Text('Ù„Ø§ ØªÙˆØ¬Ø¯ Ù†ØªØ§Ø¦Ø¬'))
+                          : ListView.builder(
+                              itemCount: _searchResults.length,
+                              itemBuilder: (context, index) {
+                                final item = _searchResults[index];
+                                return Card(
+                                  margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  child: ListTile(
+                                    leading: CircleAvatar(child: Text(item.name[0])),
+                                    title: Text(item.name),
+                                    subtitle: Text('Ø§Ù„ÙƒÙˆØ¯: ${item.code} | Ø§Ù„Ø³Ø¹Ø±: ${item.price.toStringAsFixed(2)} Ø¬.Ù…'),
+                                    trailing: Text('Ø§Ù„Ù…Ø®Ø²ÙˆÙ†: ${item.stockQty}', style: TextStyle(color: item.stockQty > 0 ? Colors.green : Colors.red, fontWeight: FontWeight.bold)),
+                                    onTap: () => _addToCart(item),
+                                  ),
+                                );
+                              },
+                            ),
+                ),
+                
+                // âœ… Ø¬Ø²Ø¡ Ø§Ù„Ø­Ø³Ø§Ø¨ Ù…Ù†Ù‚ÙˆÙ„ Ù‡Ù†Ø§ (ÙÙŠ Ø§Ù„Ù†Ø§Ø­ÙŠØ© Ø§Ù„ÙŠØ³Ø§Ø±)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.grey.withValues(alpha: 0.3),
+                        spreadRadius: 1,
+                        blurRadius: 5,
+                        offset: const Offset(0, -2),
+                      )
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      // Discount field
+                      TextField(
+                        controller: _discountController,
+                        decoration: const InputDecoration(
+                          labelText: 'Ø§Ù„Ø®ØµÙ…',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                          suffixText: 'Ø¬.Ù…',
+                          prefixIcon: Icon(Icons.discount),
+                        ),
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}'))],
+                        onChanged: (_) => setState(() {}),
+                        onEditingComplete: () {
+                          // âœ… Ø¨Ø¹Ø¯ Ù…Ø§ ØªØ®Ù„Øµ Ù…Ù† Ø§Ù„Ø®ØµÙ…ØŒ Ø§Ø±Ø¬Ø¹ Ù„Ù„Ø¨Ø­Ø«
+                          Future.delayed(const Duration(milliseconds: 100), () {
+                            if (mounted) {
+                              _searchFocusNode.requestFocus();
+                            }
+                          });
+                        },
+                      ),
+                      
+                      const SizedBox(height: 12),
+                      
+                      // Calculations
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Ø§Ù„Ù…Ø¬Ù…ÙˆØ¹ Ø§Ù„ÙØ±Ø¹ÙŠ:', style: TextStyle(fontSize: 14)),
+                          Text('${_subtotal.toStringAsFixed(2)} Ø¬.Ù…', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Ø§Ù„Ø®ØµÙ…:', style: TextStyle(fontSize: 14)),
+                          Text('-${_discount.toStringAsFixed(2)} Ø¬.Ù…', style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 14)),
+                        ],
+                      ),
+                      const Divider(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Ø§Ù„Ø¥Ø¬Ù…Ø§Ù„ÙŠ:', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                          Text('${_total.toStringAsFixed(2)} Ø¬.Ù…', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Theme.of(context).primaryColor)),
+                        ],
+                      ),
+                      
+                      const SizedBox(height: 16),
+                      
+                      // Action Buttons
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: 50,
+                              child: ElevatedButton.icon(
+                                onPressed: _cart.isEmpty ? null : () => _completeSaleWithPrint(),
+                                icon: const Icon(Icons.print, size: 22),
+                                label: const Text(
+                                  'Ø·Ø¨Ø§Ø¹Ø© ÙØ§ØªÙˆØ±Ø©',
+                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.green,
+                                  foregroundColor: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: SizedBox(
+                              height: 50,
+                              child: ElevatedButton.icon(
+                                onPressed: _cart.isEmpty ? null : () => _completeSaleWithoutPrint(),
+                                icon: const Icon(Icons.check_circle, size: 22),
+                                label: const Text(
+                                  'Ø¨Ø¯ÙˆÙ† ÙØ§ØªÙˆØ±Ø©',
+                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.orange,
+                                  foregroundColor: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            flex: 1,
+            child: Container(
+              decoration: BoxDecoration(color: Colors.grey[100], border: Border(left: BorderSide(color: Colors.grey[300]!))),
+              child: Column(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(16), color: Theme.of(context).primaryColor,
+                    child: Row(children: [const Icon(Icons.shopping_cart, color: Colors.white), const SizedBox(width: 8), Text('Ø§Ù„Ø³Ù„Ø© (${_cart.length})', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold))]),
+                  ),
+                  Expanded(
+                    child: _cart.isEmpty
+                        ? const Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.shopping_cart_outlined, size: 64, color: Colors.grey), SizedBox(height: 8), Text('Ø§Ù„Ø³Ù„Ø© ÙØ§Ø±ØºØ©', style: TextStyle(color: Colors.grey))]))
+                        : ListView.builder(
+                            itemCount: _cart.length,
+                            itemBuilder: (context, index) {
+                              final cartItem = _cart[index];
+                              return Card(
+                                margin: const EdgeInsets.all(8),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(8.0),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Expanded(
+                                            child: GestureDetector(
+                                              onDoubleTap: () => _editCartItemPrice(index),
+                                              behavior: HitTestBehavior.opaque,
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(cartItem.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                                // âœ… Show color and size if available
+                                                if (cartItem.color != null || cartItem.size != null)
+                                                  Padding(
+                                                    padding: const EdgeInsets.only(top: 4),
+                                                    child: Row(
+                                                      children: [
+                                                        if (cartItem.color != null) ...[
+                                                          Icon(Icons.palette, size: 12, color: Colors.purple.shade400),
+                                                          const SizedBox(width: 4),
+                                                          Text(
+                                                            cartItem.color!,
+                                                            style: TextStyle(fontSize: 11, color: Colors.purple.shade700),
+                                                          ),
+                                                        ],
+                                                        if (cartItem.color != null && cartItem.size != null)
+                                                          const SizedBox(width: 8),
+                                                        if (cartItem.size != null) ...[
+                                                          Icon(Icons.straighten, size: 12, color: Colors.orange.shade400),
+                                                          const SizedBox(width: 4),
+                                                          Text(
+                                                            cartItem.size!,
+                                                            style: TextStyle(fontSize: 11, color: Colors.orange.shade700),
+                                                          ),
+                                                        ],
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          IconButton(
+                                            icon: const Icon(Icons.delete, color: Colors.red, size: 20),
+                                            onPressed: () => _removeFromCart(index),
+                                          ),
+                                        ],
+                                      ),
+                                      GestureDetector(
+                                        onDoubleTap: () => _editCartItemPrice(index),
+                                        behavior: HitTestBehavior.opaque,
+                                        child: Text(
+                                          'Ø§Ù„Ø³Ø¹Ø±: ${cartItem.price.toStringAsFixed(2)} Ø¬.Ù…',
+                                          style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            // âœ… Wrap buttons area to prevent double-tap on them from triggering price edit
+                                            Row(
+                                              children: [
+                                                IconButton(
+                                                  icon: const Icon(Icons.remove),
+                                                  onPressed: () => _updateCartQty(index, cartItem.qty - 1),
+                                                  style: IconButton.styleFrom(
+                                                    backgroundColor: Colors.grey[300],
+                                                    padding: EdgeInsets.zero,
+                                                    minimumSize: const Size(32, 32),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                // âœ… Make quantity clickable
+                                                InkWell(
+                                                  onTap: () => _showQuantityDialog(index),
+                                                  child: Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.blue[50],
+                                                      borderRadius: BorderRadius.circular(8),
+                                                      border: Border.all(color: Colors.blue[200]!, width: 1),
+                                                    ),
+                                                    child: Text(
+                                                      '${cartItem.qty}',
+                                                      style: TextStyle(
+                                                        fontSize: 16,
+                                                        fontWeight: FontWeight.bold,
+                                                        color: Colors.blue[700],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                IconButton(
+                                                  icon: const Icon(Icons.add),
+                                                  onPressed: () => _updateCartQty(index, cartItem.qty + 1),
+                                                  style: IconButton.styleFrom(
+                                                    backgroundColor: Theme.of(context).primaryColor,
+                                                    foregroundColor: Colors.white,
+                                                    padding: EdgeInsets.zero,
+                                                    minimumSize: const Size(32, 32),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            Text(
+                                              '${(cartItem.price * cartItem.qty).toStringAsFixed(2)} Ø¬.Ù…',
+                                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class CartItem {
+  final int itemId;
+  final String code;
+  final String name;
+  final String? color; // âœ… Ø§Ù„Ù„ÙˆÙ†
+  final String? size; // âœ… Ø§Ù„Ù…Ù‚Ø§Ø³
+  final double price;
+  int qty;

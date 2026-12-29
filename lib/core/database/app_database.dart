@@ -1,0 +1,1161 @@
+import 'package:drift/drift.dart';
+import 'connection/connection.dart' as impl;
+
+part 'app_database.g.dart';
+
+// ==================== ITEMS TABLE ====================
+class Items extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get code => text().withLength(min: 1, max: 50)();
+  TextColumn get name => text().withLength(min: 1, max: 200)();
+  TextColumn get color => text().nullable()(); // ✅ اللون - اختياري
+  TextColumn get size => text().nullable()(); // ✅ المقاس - اختياري
+  RealColumn get price => real()(); // سعر البيع (القطعة الواحدة)
+  RealColumn get purchasePrice => real().nullable()(); // ✅ سعر الشراء (الجملة) - اختياري
+  
+  // ✅ Stock quantity with CHECK constraint to prevent invalid values
+  IntColumn get stockQty => integer()
+      .withDefault(const Constant(0))
+      .check(const CustomExpression('stock_qty >= 0 AND stock_qty <= 999999999'))();
+  
+  // Bundle/Offer fields (العروض)
+  TextColumn get bundleBarcode => text().nullable()(); // باركود العرض
+  
+  // ✅ Bundle quantity with CHECK constraint
+  IntColumn get bundleQty => integer()
+      .nullable()
+      .check(const CustomExpression('bundle_qty IS NULL OR (bundle_qty >= 1 AND bundle_qty <= 1000)'))();
+  
+  RealColumn get bundlePrice => real().nullable()(); // سعر العرض الكامل (سعر البيع)
+  RealColumn get bundlePurchasePrice => real().nullable()(); // ✅ سعر شراء العرض (الجملة) - اختياري
+  
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {code}
+      ];
+}
+
+// ==================== AVAILABLE COLORS TABLE ====================
+// قائمة الألوان المتاحة (للاختيار من dropdown)
+class AvailableColors extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get colorName => text().withLength(min: 1, max: 50).unique()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ==================== AVAILABLE SIZES TABLE ====================
+// قائمة المقاسات المتاحة (للاختيار من dropdown)
+class AvailableSizes extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get sizeName => text().withLength(min: 1, max: 50).unique()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ==================== SALES TABLE ====================
+class Sales extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  DateTimeColumn get date => dateTime()();
+  RealColumn get subtotal => real()();
+  RealColumn get discount => real().withDefault(const Constant(0))();
+  RealColumn get total => real()();
+  TextColumn get customerName => text().nullable()();
+  IntColumn get customerId => integer().nullable().references(Customers, #id)();
+  TextColumn get barcode => text().withLength(min: 1, max: 50).unique()();
+  IntColumn get userId => integer().nullable().references(Users, #id)();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ==================== SALE ITEMS TABLE ====================
+class SaleItems extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get saleId => integer().references(Sales, #id, onDelete: KeyAction.cascade)();
+  IntColumn get itemId => integer().references(Items, #id)();
+  TextColumn get itemCode => text()();
+  TextColumn get itemName => text()();
+  
+  // ✅ Quantity with CHECK constraint (allow negative for returns)
+  IntColumn get qty => integer()
+      .check(const CustomExpression('qty >= -999999999 AND qty <= 999999999'))();
+  
+  RealColumn get price => real()();
+  RealColumn get lineTotal => real()();
+}
+
+// ==================== RETURNS TABLE ====================
+class Returns extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  DateTimeColumn get date => dateTime()();
+  IntColumn get originalSaleId => integer().references(Sales, #id)();
+  TextColumn get invoiceBarcode => text()();
+  RealColumn get refundAmount => real()();
+  IntColumn get userId => integer().nullable().references(Users, #id)();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ==================== RETURN ITEMS TABLE ====================
+class ReturnItems extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get returnId => integer().references(Returns, #id, onDelete: KeyAction.cascade)();
+  IntColumn get itemId => integer().references(Items, #id)();
+  TextColumn get itemCode => text()();
+  TextColumn get itemName => text()();
+  
+  // ✅ Quantity with CHECK constraint (positive only for returns)
+  IntColumn get qty => integer()
+      .check(const CustomExpression('qty >= 1 AND qty <= 999999999'))();
+  
+  RealColumn get price => real()();
+  RealColumn get lineTotal => real()();
+}
+
+// ==================== USERS TABLE ====================
+class Users extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get username => text().withLength(min: 3, max: 50).unique()();
+  TextColumn get passwordHash => text()();
+  TextColumn get fullName => text()();
+  TextColumn get role => text()(); // 'admin', 'manager', 'cashier'
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get lastLogin => dateTime().nullable()();
+}
+
+// ==================== AUDIT LOG TABLE ====================
+class AuditLogs extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get userId => integer().references(Users, #id)();
+  TextColumn get action => text()(); // 'CREATE', 'UPDATE', 'DELETE'
+  TextColumn get entityType => text()(); // 'sale', 'item', 'return'
+  IntColumn get entityId => integer()();
+  TextColumn get details => text().nullable()();
+  DateTimeColumn get timestamp => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ==================== CUSTOMERS TABLE ====================
+class Customers extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 200)();
+  TextColumn get phone => text().nullable()();
+  TextColumn get address => text().nullable()();
+  RealColumn get balance => real().withDefault(const Constant(0))(); // Positive = they owe us, Negative = we owe them
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ==================== SHIFTS TABLE ====================
+class Shifts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get userId => integer().references(Users, #id)();
+  DateTimeColumn get startTime => dateTime()();
+  DateTimeColumn get endTime => dateTime().nullable()();
+  RealColumn get openingCash => real()(); // Starting cash
+  RealColumn get closingCash => real().nullable()(); // Ending cash
+  RealColumn get expectedCash => real().nullable()(); // Based on sales
+  RealColumn get difference => real().nullable()(); // Difference between expected and actual
+  TextColumn get notes => text().nullable()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+}
+
+// ==================== SUPPLIERS TABLE ====================
+class Suppliers extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 200)();
+  TextColumn get phone => text().nullable()();
+  TextColumn get address => text().nullable()();
+  RealColumn get balance => real().withDefault(const Constant(0))(); // What we owe them
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ==================== EXPENSES TABLE ====================
+class Expenses extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get description => text()();
+  RealColumn get amount => real()();
+  TextColumn get category => text().nullable()(); // e.g., 'إيجار', 'كهرباء', 'رواتب', etc.
+  IntColumn get userId => integer().nullable().references(Users, #id)();
+  DateTimeColumn get date => dateTime()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ==================== PURCHASES TABLE ====================
+class Purchases extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get supplierId => integer().nullable().references(Suppliers, #id)();
+  TextColumn get supplierName => text()();
+  RealColumn get totalAmount => real()();
+  TextColumn get notes => text().nullable()();
+  IntColumn get userId => integer().nullable().references(Users, #id)();
+  DateTimeColumn get date => dateTime()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ==================== PURCHASE ITEMS TABLE ====================
+class PurchaseItems extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get purchaseId => integer().references(Purchases, #id, onDelete: KeyAction.cascade)();
+  IntColumn get itemId => integer().nullable().references(Items, #id)();
+  TextColumn get itemCode => text()();
+  TextColumn get itemName => text()();
+  IntColumn get qty => integer()();
+  RealColumn get costPrice => real()(); // سعر الشراء
+  RealColumn get lineTotal => real()();
+}
+
+// ==================== DATABASE ====================
+@DriftDatabase(tables: [
+  Items,
+  AvailableColors, // ✅ جدول الألوان
+  AvailableSizes, // ✅ جدول المقاسات
+  Sales,
+  SaleItems,
+  Returns,
+  ReturnItems,
+  Users,
+  AuditLogs,
+  Customers,
+  Shifts,
+  Suppliers,
+  Expenses,
+  Purchases,
+  PurchaseItems,
+])
+class AppDatabase extends _$AppDatabase {
+  AppDatabase() : super(impl.connect());
+
+  @override
+  int get schemaVersion => 8; // ✅ Updated to version 8 - added available_colors and available_sizes tables
+
+  @override
+  MigrationStrategy get migration {
+    return MigrationStrategy(
+      onCreate: (Migrator m) async {
+        await m.createAll();
+        
+        // Create indexes for better performance with complex queries
+        // Items indexes
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_items_code ON items(code);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_items_name ON items(name COLLATE NOCASE);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_items_stock_qty ON items(stock_qty);',
+        );
+        
+        // Sales indexes
+        await m.database.customStatement(
+          'CREATE INDEX idx_sales_date ON sales(date DESC);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_sales_barcode ON sales(barcode);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_sales_user_id ON sales(user_id);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_sales_date_total ON sales(date DESC, total);',
+        );
+        
+        // Sale Items indexes
+        await m.database.customStatement(
+          'CREATE INDEX idx_sale_items_sale_id ON sale_items(sale_id);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_sale_items_item_id ON sale_items(item_id);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_sale_items_item_code ON sale_items(item_code);',
+        );
+        
+        // Returns indexes
+        await m.database.customStatement(
+          'CREATE INDEX idx_returns_date ON returns(date DESC);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_returns_sale_id ON returns(original_sale_id);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_returns_barcode ON returns(invoice_barcode);',
+        );
+        
+        // Return Items indexes
+        await m.database.customStatement(
+          'CREATE INDEX idx_return_items_return_id ON return_items(return_id);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_return_items_item_id ON return_items(item_id);',
+        );
+        
+        // Audit Logs indexes
+        await m.database.customStatement(
+          'CREATE INDEX idx_audit_logs_user_id ON audit_logs(user_id);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_audit_logs_timestamp ON audit_logs(timestamp DESC);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_audit_logs_entity ON audit_logs(entity_type, entity_id);',
+        );
+        
+        // Customers indexes
+        await m.database.customStatement(
+          'CREATE INDEX idx_customers_name ON customers(name);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_customers_phone ON customers(phone);',
+        );
+        
+        // Shifts indexes
+        await m.database.customStatement(
+          'CREATE INDEX idx_shifts_user_id ON shifts(user_id);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_shifts_start_time ON shifts(start_time DESC);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX idx_shifts_is_active ON shifts(is_active);',
+        );
+        
+        // Suppliers indexes
+        await m.database.customStatement(
+          'CREATE INDEX idx_suppliers_name ON suppliers(name);',
+        );
+        
+        // Create default admin user (password: 2020)
+        await into(users).insert(
+          UsersCompanion.insert(
+            username: 'admin',
+            passwordHash: '73a2af8864fc500fa49048bf3003776c19938f360e56bd03663866fb3087884a', // 2020 hashed
+            fullName: 'المدير',
+            role: 'admin',
+          ),
+        );
+      },
+      onUpgrade: (Migrator m, int from, int to) async {
+        if (from < 2) {
+          // Migration from version 1 to 2: Add new tables
+          await m.createTable(customers);
+          await m.createTable(shifts);
+          await m.createTable(suppliers);
+          
+          // Add customerId to Sales
+          await m.addColumn(sales, sales.customerId);
+          
+          // Create indexes for new tables
+          await m.database.customStatement('CREATE INDEX idx_customers_name ON customers(name);');
+          await m.database.customStatement('CREATE INDEX idx_customers_phone ON customers(phone);');
+          await m.database.customStatement('CREATE INDEX idx_shifts_user_id ON shifts(user_id);');
+          await m.database.customStatement('CREATE INDEX idx_shifts_start_time ON shifts(start_time DESC);');
+          await m.database.customStatement('CREATE INDEX idx_shifts_is_active ON shifts(is_active);');
+          await m.database.customStatement('CREATE INDEX idx_suppliers_name ON suppliers(name);');
+        }
+        
+        if (from < 3) {
+          // Migration from version 2 to 3: Add expenses and purchases tables
+          await m.createTable(expenses);
+          await m.createTable(purchases);
+          await m.createTable(purchaseItems);
+          
+          // Create indexes for new tables
+          await m.database.customStatement('CREATE INDEX idx_expenses_date ON expenses(date DESC);');
+          await m.database.customStatement('CREATE INDEX idx_expenses_user_id ON expenses(user_id);');
+          await m.database.customStatement('CREATE INDEX idx_expenses_category ON expenses(category);');
+          await m.database.customStatement('CREATE INDEX idx_purchases_date ON purchases(date DESC);');
+          await m.database.customStatement('CREATE INDEX idx_purchases_supplier_id ON purchases(supplier_id);');
+          await m.database.customStatement('CREATE INDEX idx_purchase_items_purchase_id ON purchase_items(purchase_id);');
+        }
+        
+        if (from < 4) {
+          // Migration from version 3 to 4: Add bundle/offer fields to items
+          await m.addColumn(items, items.bundleBarcode);
+          await m.addColumn(items, items.bundleQty);
+          await m.addColumn(items, items.bundlePrice);
+          
+          // Create index for bundle barcode lookups
+          await m.database.customStatement('CREATE INDEX idx_items_bundle_barcode ON items(bundle_barcode);');
+        }
+        
+        if (from < 5) {
+          // ✅ Migration from version 4 to 5: Add purchase price fields
+          await m.addColumn(items, items.purchasePrice);
+          await m.addColumn(items, items.bundlePurchasePrice);
+        }
+        
+        if (from < 7) {
+          // ✅ Migration from version 5/6 to 7: Add color and size fields
+          await m.addColumn(items, items.color);
+          await m.addColumn(items, items.size);
+        }
+        
+        if (from < 8) {
+          // ✅ Migration from version 7 to 8: Add available colors and sizes tables
+          await m.createTable(availableColors);
+          await m.createTable(availableSizes);
+          
+          // Add default colors
+          final defaultColors = ['أسود', 'أبيض', 'بني', 'بيج', 'رمادي', 'أحمر', 'أزرق', 'أخضر'];
+          for (final color in defaultColors) {
+            await into(availableColors).insert(
+              AvailableColorsCompanion.insert(colorName: color),
+            );
+          }
+          
+          // Add default sizes (shoe sizes)
+          final defaultSizes = ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', 'صغير', 'متوسط', 'كبير', 'XL'];
+          for (final size in defaultSizes) {
+            await into(availableSizes).insert(
+              AvailableSizesCompanion.insert(sizeName: size),
+            );
+          }
+        }
+      },
+    );
+  }
+
+  // ==================== ITEMS QUERIES ====================
+  Future<List<Item>> getAllItems() => select(items).get();
+  
+  // Paginated items query for large datasets
+  Future<List<Item>> getItemsPaginated({
+    int limit = 50,
+    int offset = 0,
+    String? searchQuery,
+  }) {
+    final query = select(items);
+    
+    if (searchQuery != null && searchQuery.isNotEmpty) {
+      final pattern = '%$searchQuery%';
+      query.where((i) => i.name.like(pattern) | i.code.like(pattern));
+    }
+    
+    query
+      ..orderBy([(i) => OrderingTerm.asc(i.name)])
+      ..limit(limit, offset: offset);
+    
+    return query.get();
+  }
+  
+  // Paginated items query with sorting support
+  Future<List<Item>> getItemsPaginatedSorted({
+    int limit = 50,
+    int offset = 0,
+    String? searchQuery,
+    String sortBy = 'name', // 'name', 'price', 'stockQty'
+    bool ascending = true,
+  }) {
+    final query = select(items);
+    
+    if (searchQuery != null && searchQuery.isNotEmpty) {
+      final pattern = '%$searchQuery%';
+      query.where((i) => i.name.like(pattern) | i.code.like(pattern));
+    }
+    
+    // Apply sorting based on the sortBy parameter
+    switch (sortBy) {
+      case 'price':
+        query.orderBy([(i) => ascending 
+          ? OrderingTerm.asc(i.price) 
+          : OrderingTerm.desc(i.price)]);
+        break;
+      case 'stockQty':
+        query.orderBy([(i) => ascending 
+          ? OrderingTerm.asc(i.stockQty) 
+          : OrderingTerm.desc(i.stockQty)]);
+        break;
+      case 'name':
+      default:
+        query.orderBy([(i) => ascending 
+          ? OrderingTerm.asc(i.name) 
+          : OrderingTerm.desc(i.name)]);
+        break;
+    }
+    
+    query.limit(limit, offset: offset);
+    
+    return query.get();
+  }
+  
+  // Get total count of items (for pagination)
+  Future<int> getItemsCount({String? searchQuery}) async {
+    final query = selectOnly(items)..addColumns([items.id.count()]);
+    
+    if (searchQuery != null && searchQuery.isNotEmpty) {
+      final pattern = '%$searchQuery%';
+      query.where(items.name.like(pattern) | items.code.like(pattern));
+    }
+    
+    final result = await query.getSingle();
+    return result.read(items.id.count()) ?? 0;
+  }
+  
+  Stream<List<Item>> watchAllItems() => select(items).watch();
+  
+  Future<Item?> getItemById(int id) =>
+      (select(items)..where((i) => i.id.equals(id))).getSingleOrNull();
+  
+  Future<Item?> getItemByCode(String code) =>
+      (select(items)..where((i) => i.code.equals(code))).getSingleOrNull();
+  
+  // Search item by bundle barcode (للعروض)
+  Future<Item?> getItemByBundleBarcode(String bundleBarcode) =>
+      (select(items)..where((i) => i.bundleBarcode.equals(bundleBarcode))).getSingleOrNull();
+  
+  Future<int> insertItem(ItemsCompanion item) => into(items).insert(item);
+  
+  Future<bool> updateItem(ItemsCompanion item) => update(items).replace(item);
+  
+  Future<int> deleteItem(int id) =>
+      (delete(items)..where((i) => i.id.equals(id))).go();
+  
+  // Search items by name or code with limit for POS
+  Future<List<Item>> searchItems(String query, {int? limit}) {
+    final pattern = '%$query%';
+    final q = select(items)
+      ..where((i) => i.name.like(pattern) | i.code.like(pattern) | i.bundleBarcode.like(pattern))
+      ..orderBy([(i) => OrderingTerm.asc(i.name)]);
+    
+    if (limit != null) {
+      q.limit(limit);
+    }
+    
+    return q.get();
+  }
+
+  // ==================== SALES QUERIES ====================
+  Future<List<Sale>> getAllSales() =>
+      (select(sales)..orderBy([(s) => OrderingTerm.desc(s.date)])).get();
+  
+  // Paginated sales query for performance
+  Future<List<Sale>> getSalesPaginated({
+    int limit = 50,
+    int offset = 0,
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) {
+    final query = select(sales);
+    
+    if (fromDate != null && toDate != null) {
+      query.where((s) => s.date.isBetweenValues(fromDate, toDate));
+    }
+    
+    query
+      ..orderBy([(s) => OrderingTerm.desc(s.date)])
+      ..limit(limit, offset: offset);
+    
+    return query.get();
+  }
+  
+  // Get total count of sales (for pagination)
+  Future<int> getSalesCount({DateTime? fromDate, DateTime? toDate}) async {
+    final query = selectOnly(sales)..addColumns([sales.id.count()]);
+    
+    if (fromDate != null && toDate != null) {
+      query.where(sales.date.isBetweenValues(fromDate, toDate));
+    }
+    
+    final result = await query.getSingle();
+    return result.read(sales.id.count()) ?? 0;
+  }
+  
+  Stream<List<Sale>> watchAllSales() =>
+      (select(sales)..orderBy([(s) => OrderingTerm.desc(s.date)])).watch();
+  
+  Future<Sale?> getSaleById(int id) =>
+      (select(sales)..where((s) => s.id.equals(id))).getSingleOrNull();
+  
+  Future<Sale?> getSaleByBarcode(String barcode) =>
+      (select(sales)..where((s) => s.barcode.equals(barcode))).getSingleOrNull();
+  
+  // Get sales by date range with pagination
+  Future<List<Sale>> getSalesByDateRange(
+    DateTime from,
+    DateTime to, {
+    int? limit,
+    int? offset,
+  }) {
+    final query = select(sales)
+      ..where((s) => s.date.isBetweenValues(from, to))
+      ..orderBy([(s) => OrderingTerm.desc(s.date)]);
+    
+    if (limit != null) query.limit(limit, offset: offset);
+    
+    return query.get();
+  }
+  
+  Future<int> insertSale(SalesCompanion sale) => into(sales).insert(sale);
+  
+  // ✅ Get daily invoice number (reset to 1 every day)
+  Future<int> getDailyInvoiceNumber(int saleId) async {
+    // Get the sale by ID
+    final sale = await (select(sales)..where((s) => s.id.equals(saleId))).getSingleOrNull();
+    if (sale == null) return 1;
+    
+    // Get start and end of the day for this sale
+    final saleDate = sale.date;
+    final startOfDay = DateTime(saleDate.year, saleDate.month, saleDate.day, 0, 0, 0);
+    final endOfDay = DateTime(saleDate.year, saleDate.month, saleDate.day, 23, 59, 59);
+    
+    // Count how many sales happened on this day up to and including this sale
+    final count = await (select(sales)
+      ..where((s) => s.date.isBetweenValues(startOfDay, endOfDay) & s.id.isSmallerOrEqualValue(saleId))
+      ..orderBy([(s) => OrderingTerm.asc(s.id)]))
+      .get();
+    
+    return count.length;
+  }
+  
+  Future<bool> updateSale(SalesCompanion sale) => update(sales).replace(sale);
+  
+  Future<int> deleteSale(int id) =>
+      (delete(sales)..where((s) => s.id.equals(id))).go();
+
+  // ==================== SALE ITEMS QUERIES ====================
+  Future<List<SaleItem>> getSaleItems(int saleId) =>
+      (select(saleItems)..where((si) => si.saleId.equals(saleId))).get();
+  
+  Future<int> insertSaleItem(SaleItemsCompanion item) =>
+      into(saleItems).insert(item);
+  
+  Future<void> insertSaleItems(List<SaleItemsCompanion> items) async {
+    await batch((batch) {
+      batch.insertAll(saleItems, items);
+    });
+  }
+
+  // Delete sale items by sale ID (for editing sales/returns)
+  Future<int> deleteSaleItemsBySaleId(int saleId) =>
+      (delete(saleItems)..where((si) => si.saleId.equals(saleId))).go();
+
+  // ==================== RETURNS QUERIES ====================
+  Future<List<Return>> getAllReturns() =>
+      (select(returns)..orderBy([(r) => OrderingTerm.desc(r.date)])).get();
+  
+  // Paginated returns query
+  Future<List<Return>> getReturnsPaginated({
+    int limit = 50,
+    int offset = 0,
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) {
+    final query = select(returns);
+    
+    if (fromDate != null && toDate != null) {
+      query.where((r) => r.date.isBetweenValues(fromDate, toDate));
+    }
+    
+    query
+      ..orderBy([(r) => OrderingTerm.desc(r.date)])
+      ..limit(limit, offset: offset);
+    
+    return query.get();
+  }
+  
+  // Get total count of returns (for pagination)
+  Future<int> getReturnsCount({DateTime? fromDate, DateTime? toDate}) async {
+    final query = selectOnly(returns)..addColumns([returns.id.count()]);
+    
+    if (fromDate != null && toDate != null) {
+      query.where(returns.date.isBetweenValues(fromDate, toDate));
+    }
+    
+    final result = await query.getSingle();
+    return result.read(returns.id.count()) ?? 0;
+  }
+  
+  Stream<List<Return>> watchAllReturns() =>
+      (select(returns)..orderBy([(r) => OrderingTerm.desc(r.date)])).watch();
+  
+  Future<Return?> getReturnBySaleId(int saleId) =>
+      (select(returns)..where((r) => r.originalSaleId.equals(saleId)))
+          .getSingleOrNull();
+  
+  Future<List<ReturnItem>> getReturnItems(int returnId) =>
+      (select(returnItems)..where((ri) => ri.returnId.equals(returnId))).get();
+  
+  Future<int> insertReturn(ReturnsCompanion returnTx) =>
+      into(returns).insert(returnTx);
+  
+  Future<void> insertReturnItems(List<ReturnItemsCompanion> items) async {
+    await batch((batch) {
+      batch.insertAll(returnItems, items);
+    });
+  }
+  
+  // Update return
+  Future<bool> updateReturn(ReturnsCompanion returnTx) => 
+      update(returns).replace(returnTx);
+  
+  // Delete return items by return ID (for editing returns)
+  Future<int> deleteReturnItemsByReturnId(int returnId) =>
+      (delete(returnItems)..where((ri) => ri.returnId.equals(returnId))).go();
+  
+  // Get returns by date range (for archive screen)
+  Future<List<Return>> getReturnsByDateRange(DateTime from, DateTime to) {
+    return (select(returns)
+          ..where((r) => r.date.isBetweenValues(from, to))
+          ..orderBy([(r) => OrderingTerm.desc(r.date)]))
+        .get();
+  }
+
+  // ==================== USERS QUERIES ====================
+  Future<User?> getUserByUsername(String username) =>
+      (select(users)..where((u) => u.username.equals(username)))
+          .getSingleOrNull();
+  
+  Future<User?> getUserById(int id) =>
+      (select(users)..where((u) => u.id.equals(id))).getSingleOrNull();
+  
+  Future<List<User>> getAllActiveUsers() =>
+      (select(users)..where((u) => u.isActive.equals(true))).get();
+  
+  Future<int> insertUser(UsersCompanion user) => into(users).insert(user);
+  
+  Future<bool> updateUser(UsersCompanion user) => update(users).replace(user);
+
+  // ==================== AUDIT LOG QUERIES ====================
+  Future<int> logAction({
+    required int userId,
+    required String action,
+    required String entityType,
+    required int entityId,
+    String? details,
+  }) {
+    return into(auditLogs).insert(
+      AuditLogsCompanion.insert(
+        userId: userId,
+        action: action,
+        entityType: entityType,
+        entityId: entityId,
+        details: Value(details),
+      ),
+    );
+  }
+  
+  Future<List<AuditLog>> getRecentLogs({int limit = 100}) =>
+      (select(auditLogs)
+            ..orderBy([(l) => OrderingTerm.desc(l.timestamp)])
+            ..limit(limit))
+          .get();
+  
+  Future<List<AuditLog>> getUserLogs(int userId, {int limit = 50}) =>
+      (select(auditLogs)
+            ..where((l) => l.userId.equals(userId))
+            ..orderBy([(l) => OrderingTerm.desc(l.timestamp)])
+            ..limit(limit))
+          .get();
+
+  // ==================== REPORTS QUERIES ====================
+  
+  // Daily sales report
+  Future<double> getDailySales(DateTime date) async {
+    final start = DateTime(date.year, date.month, date.day);
+    final end = start.add(const Duration(days: 1));
+    
+    final result = await (selectOnly(sales)
+          ..addColumns([sales.total.sum()])
+          ..where(sales.date.isBetweenValues(start, end)))
+        .getSingle();
+    
+    return result.read(sales.total.sum()) ?? 0.0;
+  }
+  
+  // Monthly sales report
+  Future<double> getMonthlySales(int year, int month) async {
+    final start = DateTime(year, month, 1);
+    final end = DateTime(year, month + 1, 1);
+    
+    final result = await (selectOnly(sales)
+          ..addColumns([sales.total.sum()])
+          ..where(sales.date.isBetweenValues(start, end)))
+        .getSingle();
+    
+    return result.read(sales.total.sum()) ?? 0.0;
+  }
+  
+  // Top selling products
+  Future<List<Map<String, dynamic>>> getTopSellingProducts({
+    int limit = 10,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    var query = selectOnly(saleItems)
+      ..addColumns([
+        saleItems.itemId,
+        saleItems.itemName,
+        saleItems.qty.sum(),
+        saleItems.lineTotal.sum(),
+      ])
+      ..groupBy([saleItems.itemId, saleItems.itemName])
+      ..orderBy([OrderingTerm.desc(saleItems.qty.sum())])
+      ..limit(limit);
+    
+    if (from != null && to != null) {
+      query.join([
+        innerJoin(sales, sales.id.equalsExp(saleItems.saleId)),
+      ]);
+      query.where(sales.date.isBetweenValues(from, to));
+    }
+    
+    final results = await query.get();
+    
+    return results.map((row) {
+      return {
+        'itemId': row.read(saleItems.itemId),
+        'itemName': row.read(saleItems.itemName),
+        'totalQty': row.read(saleItems.qty.sum()) ?? 0,
+        'totalRevenue': row.read(saleItems.lineTotal.sum()) ?? 0.0,
+      };
+    }).toList();
+  }
+  
+  // Low stock alert
+  Future<List<Item>> getLowStockItems({int threshold = 10}) =>
+      (select(items)
+            ..where((i) => i.stockQty.isSmallerOrEqualValue(threshold))
+            ..orderBy([(i) => OrderingTerm.asc(i.stockQty)]))
+          .get();
+
+  // ==================== CUSTOMERS QUERIES ====================
+  Future<List<Customer>> getAllCustomers() => select(customers).get();
+  
+  Future<Customer?> getCustomerById(int id) =>
+      (select(customers)..where((c) => c.id.equals(id))).getSingleOrNull();
+  
+  Future<List<Customer>> searchCustomers(String query) {
+    final pattern = '%$query%';
+    return (select(customers)
+          ..where((c) => c.name.like(pattern) | c.phone.like(pattern)))
+        .get();
+  }
+  
+  Future<int> insertCustomer(CustomersCompanion customer) =>
+      into(customers).insert(customer);
+  
+  Future<bool> updateCustomer(CustomersCompanion customer) =>
+      update(customers).replace(customer);
+  
+  Future<int> deleteCustomer(int id) =>
+      (delete(customers)..where((c) => c.id.equals(id))).go();
+  
+  // Get customers with outstanding balance
+  Future<List<Customer>> getCustomersWithBalance() =>
+      (select(customers)..where((c) => c.balance.isBiggerThanValue(0))).get();
+
+  // ==================== SHIFTS QUERIES ====================
+  Future<List<Shift>> getAllShifts() =>
+      (select(shifts)..orderBy([(s) => OrderingTerm.desc(s.startTime)])).get();
+  
+  Future<Shift?> getActiveShift(int userId) =>
+      (select(shifts)
+            ..where((s) => s.userId.equals(userId) & s.isActive.equals(true)))
+          .getSingleOrNull();
+  
+  Future<Shift?> getShiftById(int id) =>
+      (select(shifts)..where((s) => s.id.equals(id))).getSingleOrNull();
+  
+  Future<int> insertShift(ShiftsCompanion shift) => into(shifts).insert(shift);
+  
+  Future<bool> updateShift(ShiftsCompanion shift) =>
+      update(shifts).replace(shift);
+  
+  Future<int> closeShift(int shiftId, double closingCash, String? notes) async {
+    final shift = await getShiftById(shiftId);
+    if (shift == null) return 0;
+    
+    final difference = closingCash - (shift.expectedCash ?? 0);
+    
+    return (update(shifts)..where((s) => s.id.equals(shiftId))).write(
+      ShiftsCompanion(
+        endTime: Value(DateTime.now()),
+        closingCash: Value(closingCash),
+        difference: Value(difference),
+        notes: Value(notes),
+        isActive: const Value(false),
+      ),
+    );
+  }
+
+  // ==================== SUPPLIERS QUERIES ====================
+  Future<List<Supplier>> getAllSuppliers() => select(suppliers).get();
+  
+  Future<Supplier?> getSupplierById(int id) =>
+      (select(suppliers)..where((s) => s.id.equals(id))).getSingleOrNull();
+  
+  Future<List<Supplier>> searchSuppliers(String query) {
+    final pattern = '%$query%';
+    return (select(suppliers)
+          ..where((s) => s.name.like(pattern) | s.phone.like(pattern)))
+        .get();
+  }
+  
+  Future<int> insertSupplier(SuppliersCompanion supplier) =>
+      into(suppliers).insert(supplier);
+  
+  Future<bool> updateSupplier(SuppliersCompanion supplier) =>
+      update(suppliers).replace(supplier);
+  
+  Future<int> deleteSupplier(int id) =>
+      (delete(suppliers)..where((s) => s.id.equals(id))).go();
+
+  // ==================== EXPENSES QUERIES ====================
+  Future<List<Expense>> getAllExpenses() =>
+      (select(expenses)..orderBy([(e) => OrderingTerm.desc(e.date)])).get();
+  
+  Future<List<Expense>> getExpensesByDateRange(DateTime from, DateTime to) =>
+      (select(expenses)
+            ..where((e) => e.date.isBetweenValues(from, to))
+            ..orderBy([(e) => OrderingTerm.desc(e.date)]))
+          .get();
+  
+  Stream<List<Expense>> watchExpensesByDateRange(DateTime from, DateTime to) =>
+      (select(expenses)
+            ..where((e) => e.date.isBetweenValues(from, to))
+            ..orderBy([(e) => OrderingTerm.desc(e.date)]))
+          .watch();
+  
+  Future<double> getTotalExpenses(DateTime from, DateTime to) async {
+    final result = await (selectOnly(expenses)
+          ..addColumns([expenses.amount.sum()])
+          ..where(expenses.date.isBetweenValues(from, to)))
+        .getSingle();
+    
+    return result.read(expenses.amount.sum()) ?? 0.0;
+  }
+  
+  Future<int> insertExpense(ExpensesCompanion expense) =>
+      into(expenses).insert(expense);
+  
+  Future<bool> updateExpense(ExpensesCompanion expense) =>
+      update(expenses).replace(expense);
+  
+  Future<int> deleteExpense(int id) =>
+      (delete(expenses)..where((e) => e.id.equals(id))).go();
+
+  // ==================== PURCHASES QUERIES ====================
+  Future<List<Purchase>> getAllPurchases() =>
+      (select(purchases)..orderBy([(p) => OrderingTerm.desc(p.date)])).get();
+  
+  Future<List<Purchase>> getPurchasesByDateRange(DateTime from, DateTime to) =>
+      (select(purchases)
+            ..where((p) => p.date.isBetweenValues(from, to))
+            ..orderBy([(p) => OrderingTerm.desc(p.date)]))
+          .get();
+  
+  Stream<List<Purchase>> watchPurchasesByDateRange(DateTime from, DateTime to) =>
+      (select(purchases)
+            ..where((p) => p.date.isBetweenValues(from, to))
+            ..orderBy([(p) => OrderingTerm.desc(p.date)]))
+          .watch();
+  
+  Future<double> getTotalPurchases(DateTime from, DateTime to) async {
+    final result = await (selectOnly(purchases)
+          ..addColumns([purchases.totalAmount.sum()])
+          ..where(purchases.date.isBetweenValues(from, to)))
+        .getSingle();
+    
+    return result.read(purchases.totalAmount.sum()) ?? 0.0;
+  }
+  
+  Future<Purchase?> getPurchaseById(int id) =>
+      (select(purchases)..where((p) => p.id.equals(id))).getSingleOrNull();
+  
+  Future<int> insertPurchase(PurchasesCompanion purchase) =>
+      into(purchases).insert(purchase);
+  
+  Future<bool> updatePurchase(PurchasesCompanion purchase) =>
+      update(purchases).replace(purchase);
+  
+  Future<int> deletePurchase(int id) =>
+      (delete(purchases)..where((p) => p.id.equals(id))).go();
+  
+  // ==================== PURCHASE ITEMS QUERIES ====================
+  Future<List<PurchaseItem>> getPurchaseItems(int purchaseId) =>
+      (select(purchaseItems)..where((pi) => pi.purchaseId.equals(purchaseId))).get();
+  
+  Future<int> insertPurchaseItem(PurchaseItemsCompanion item) =>
+      into(purchaseItems).insert(item);
+  
+  Future<void> insertPurchaseItems(List<PurchaseItemsCompanion> items) async {
+    await batch((batch) {
+      batch.insertAll(purchaseItems, items);
+    });
+  }
+
+  // ==================== DANGEROUS DELETE OPERATIONS ====================
+  
+  /// حذف جميع المنتجات فقط (باسورد 369963)
+  Future<void> deleteAllItems() async {
+    await delete(items).go();
+  }
+  
+  /// حذف كل شيء في قاعدة البيانات ماعدا المستخدمين وبيانات التفعيل (باسورد 369963)
+  Future<void> deleteEverything() async {
+    // حذف البيانات بالترتيب الصحيح (بسبب العلاقات)
+    await delete(saleItems).go();
+    await delete(returnItems).go();
+    await delete(purchaseItems).go();
+    
+    await delete(sales).go();
+    await delete(returns).go();
+    await delete(purchases).go();
+    
+    await delete(items).go();
+    await delete(expenses).go();
+    await delete(customers).go();
+    await delete(suppliers).go();
+    await delete(shifts).go();
+    await delete(auditLogs).go();
+  }
+  
+  /// حساب قيمة المخزون الحالي (بسعر البيع: price × stockQty)
+  Future<double> getCurrentInventoryValue() async {
+    final allItems = await getAllItems();
+    double totalValue = 0.0;
+    for (var item in allItems) {
+      totalValue += (item.price * item.stockQty);
+    }
+    return totalValue;
+  }
+  
+  /// ✅ حساب قيمة المخزون بسعر الشراء (الجملة: purchasePrice × stockQty)
+  Future<double> getCurrentInventoryPurchaseValue() async {
+    final allItems = await getAllItems();
+    double totalValue = 0.0;
+    for (var item in allItems) {
+      // إذا كان سعر الشراء موجود، استخدمه، وإلا استخدم سعر البيع
+      final priceToUse = item.purchasePrice ?? item.price;
+      totalValue += (priceToUse * item.stockQty);
+    }
+    return totalValue;
+  }
+  
+  // ==================== ACTUAL PROFIT CALCULATIONS (المكسب الفعلي) ====================
+  
+  /// حساب المكسب الفعلي لفترة زمنية محددة
+  /// المكسب الفعلي = مجموع [(سعر البيع - سعر الشراء) × الكمية]
+  Future<double> getActualProfitByDateRange(DateTime from, DateTime to) async {
+    // الحصول على جميع المبيعات في الفترة المحددة
+    final salesInRange = await getSalesByDateRange(from, to);
+    
+    if (salesInRange.isEmpty) return 0.0;
+    
+    double totalProfit = 0.0;
+    
+    // لكل فاتورة بيع
+    for (final sale in salesInRange) {
+      // الحصول على منتجات الفاتورة
+      final saleItemsList = await getSaleItems(sale.id);
+      
+      // لكل منتج في الفاتورة
+      for (final saleItem in saleItemsList) {
+        // الحصول على بيانات المنتج من المخزون
+        final item = await getItemById(saleItem.itemId);
+        
+        if (item != null) {
+          // سعر البيع الفعلي من الفاتورة
+          final sellingPrice = saleItem.price;
+          
+          // سعر الشراء من المنتج (إذا لم يكن موجود نستخدم 0)
+          final purchasePrice = item.purchasePrice ?? 0;
+          
+          // المكسب = (سعر البيع - سعر الشراء) × الكمية
+          final profit = (sellingPrice - purchasePrice) * saleItem.qty;
+          totalProfit += profit;
+        }
+      }
+    }
+    
+    return totalProfit;
+  }
+  
+  /// حساب المكسب الفعلي لليوم الحالي
+  Future<double> getDailyActualProfit(DateTime date) async {
+    final startOfDay = DateTime(date.year, date.month, date.day);
+    final endOfDay = startOfDay.add(const Duration(days: 1));
+    return getActualProfitByDateRange(startOfDay, endOfDay);
+  }
+  
+  /// حساب المكسب الفعلي للشهر
+  Future<double> getMonthlyActualProfit(DateTime date) async {
+    final startOfMonth = DateTime(date.year, date.month, 1);
+    final endOfMonth = DateTime(date.year, date.month + 1, 1);
+    return getActualProfitByDateRange(startOfMonth, endOfMonth);
+  }
+  
+  /// حساب المكسب الفعلي الإجمالي (من بداية العمل)
+  Future<double> getTotalActualProfit() async {
+    // الحصول على جميع المبيعات
+    final allSales = await getAllSales();
+    
+    if (allSales.isEmpty) return 0.0;
+    
+    double totalProfit = 0.0;
+    
+    // لكل فاتورة بيع
+    for (final sale in allSales) {
+      // الحصول على منتجات الفاتورة
+      final saleItemsList = await getSaleItems(sale.id);
+      
+      // لكل منتج في الفاتورة
+      for (final saleItem in saleItemsList) {
+        // الحصول على بيانات المنتج من المخزون
+        final item = await getItemById(saleItem.itemId);
+        
+        if (item != null) {
+          // سعر البيع الفعلي من الفاتورة
+          final sellingPrice = saleItem.price;
+          
+          // سعر الشراء من المنتج (إذا لم يكن موجود نستخدم 0)
+          final purchasePrice = item.purchasePrice ?? 0;
+          
+          // المكسب = (سعر البيع - سعر الشراء) × الكمية
+          final profit = (sellingPrice - purchasePrice) * saleItem.qty;
+          totalProfit += profit;
+        }
+      }
+    }
+    
+    return totalProfit;
+  }
+
+  // ==================== AVAILABLE COLORS QUERIES ====================
+  Future<List<AvailableColor>> getAllColors() => 
+      (select(availableColors)..orderBy([(c) => OrderingTerm.asc(c.colorName)])).get();
+  
+  Future<int> insertColor(String colorName) async {
+    // Check if color already exists
+    final existing = await (select(availableColors)..where((c) => c.colorName.equals(colorName))).getSingleOrNull();
+    if (existing != null) {
+      return existing.id; // Return existing ID
+    }
+    // Insert new color
+    return into(availableColors).insert(AvailableColorsCompanion.insert(colorName: colorName));
+  }
+  
+  Future<int> deleteColor(int id) =>
+      (delete(availableColors)..where((c) => c.id.equals(id))).go();
+
+  // ==================== AVAILABLE SIZES QUERIES ====================
+  Future<List<AvailableSize>> getAllSizes() => 
+      (select(availableSizes)..orderBy([(s) => OrderingTerm.asc(s.sizeName)])).get();
+  
+  Future<int> insertSize(String sizeName) async {
+    // Check if size already exists
+    final existing = await (select(availableSizes)..where((s) => s.sizeName.equals(sizeName))).getSingleOrNull();
+    if (existing != null) {
+      return existing.id; // Return existing ID
+    }
+    // Insert new size
+    return into(availableSizes).insert(AvailableSizesCompanion.insert(sizeName: sizeName));
+  }
+
+  Future<int> deleteSize(int id) =>
+      (delete(availableSizes)..where((s) => s.id.equals(id))).go();
+}
+
+
