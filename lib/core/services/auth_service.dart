@@ -37,13 +37,9 @@ class AuthService {
       }
 
       // Update last login
+      // ✅ نقرأ الصف كامل ونكتب حقل lastLogin فقط حتى لا نفقد isActive أو createdAt
       await _db.updateUser(
-        UsersCompanion.insert(
-          id: Value(user.id),
-          username: user.username,
-          passwordHash: user.passwordHash,
-          fullName: user.fullName,
-          role: user.role,
+        user.toCompanion(true).copyWith(
           lastLogin: Value(DateTime.now()),
         ),
       );
@@ -141,13 +137,10 @@ class AuthService {
 
       final newHashedPassword = _hashPassword(newPassword);
 
+      // ✅ نكتب كلمة المرور فقط ونحافظ على باقي بيانات المستخدم
       await _db.updateUser(
-        UsersCompanion.insert(
-          id: Value(user.id),
-          username: user.username,
-          passwordHash: newHashedPassword,
-          fullName: user.fullName,
-          role: user.role,
+        user.toCompanion(true).copyWith(
+          passwordHash: Value(newHashedPassword),
         ),
       );
 

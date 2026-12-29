@@ -1,28 +1,113 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive_io.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../database/app_database.dart';
+import '../database/connection/connection_native.dart';
 
 class BackupService {
   final AppDatabase database;
 
   BackupService(this.database);
 
+  /// ✅ اسم ملف الإعدادات داخل النسخة الاحتياطية
+  static const String _settingsFileName = 'settings.json';
+
+  /// ✅ الإعدادات المحفوظة في SharedPreferences (خارج قاعدة البيانات)
+  /// بدونها تفقد الاستعادة اسم المتجر والأرقام والضريبة وحالة التفعيل
+  static const List<String> _stringSettings = [
+    'store_name',
+    'store_address',
+    'store_phone',
+    'activation_date',
+  ];
+  static const List<String> _stringListSettings = [
+    'store_phones_additional',
+  ];
+  static const List<String> _doubleSettings = ['tax_rate'];
+  static const List<String> _boolSettings = ['app_activated'];
+
+  Future<Map<String, dynamic>> _readSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final data = <String, dynamic>{};
+
+    for (final key in _stringSettings) {
+      final value = prefs.getString(key);
+      if (value != null) data[key] = value;
+    }
+    for (final key in _stringListSettings) {
+      final value = prefs.getStringList(key);
+      if (value != null) data[key] = value;
+    }
+    for (final key in _doubleSettings) {
+      final value = prefs.getDouble(key);
+      if (value != null) data[key] = value;
+    }
+    for (final key in _boolSettings) {
+      final value = prefs.getBool(key);
+      if (value != null) data[key] = value;
+    }
+
+    return data;
+  }
+
+  Future<void> _applySettings(Map<String, dynamic> data) async {
+    final prefs = await SharedPreferences.getInstance();
+
+    for (final key in _stringSettings) {
+      final value = data[key];
+      if (value is String) await prefs.setString(key, value);
+    }
+    for (final key in _stringListSettings) {
+      final value = data[key];
+      if (value is List) {
+        await prefs.setStringList(
+          key,
+          value.whereType<String>().toList(growable: false),
+        );
+      }
+    }
+    for (final key in _doubleSettings) {
+      final value = data[key];
+      if (value is num) await prefs.setDouble(key, value.toDouble());
+    }
+    for (final key in _boolSettings) {
+      final value = data[key];
+      if (value is bool) await prefs.setBool(key, value);
+    }
+  }
+
+  Future<void> _deleteIfExists(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // تجاهل: ملف مؤقت غير موجود أو مقفول
+    }
+  }
+
   /// Create backup of database
   Future<BackupResult> createBackup({String? customPath}) async {
     try {
-      // Get database file
-      final dbFolder = await getApplicationDocumentsDirectory();
-      final dbFile = File(p.join(dbFolder.path, 'store_management.db'));
+      // ✅ نستخدم نفس ملف قاعدة البيانات الذي يفتحه التطبيق (mexx.db)
+      final dbFile = await getDatabaseFile();
 
       if (!await dbFile.exists()) {
         return BackupResult(
           success: false,
-          message: 'ملف قاعدة البيانات غير موجود. يرجى استخدام التطبيق أولاً لإنشاء بيانات.\nالمسار المتوقع: ${dbFile.path}',
+          message:
+              'ملف قاعدة البيانات غير موجود. يرجى استخدام التطبيق أولاً لإنشاء بيانات.\nالمسار المتوقع: ${dbFile.path}',
         );
+      }
+
+      // ✅ تفريغ سجل WAL (إن كان مستخدماً) قبل النسخ حتى تكون النسخة متسقة
+      try {
+        await database.customStatement('PRAGMA wal_checkpoint(TRUNCATE);');
+      } catch (_) {
+        // ليست كل قواعد البيانات في وضع WAL، ولا مشكلة في ذلك
       }
 
       // Create backup filename with timestamp
@@ -35,6 +120,7 @@ class BackupService {
         backupDir = Directory(customPath);
       } else {
         // Default: Create backups folder in documents
+        final dbFolder = await getApplicationDocumentsDirectory();
         backupDir = Directory(p.join(dbFolder.path, 'backups'));
       }
 
@@ -47,19 +133,16 @@ class BackupService {
       // Create archive
       final encoder = ZipFileEncoder();
       encoder.create(backupPath);
-      
-      // Add database file
-      encoder.addFile(dbFile);
-      
-      // Add timestamp info file
-      final infoFile = File(p.join(dbFolder.path, 'backup_info.txt'));
-      await infoFile.writeAsString(
-        'Backup created: ${DateTime.now()}\n'
-        'Database: store_management.db\n'
-      );
-      encoder.addFile(infoFile);
-      await infoFile.delete();
-      
+
+      // Add database file (بالاسم الصحيح داخل الأرشيف)
+      encoder.addFile(dbFile, kDatabaseFileName);
+
+      // ✅ إضافة إعدادات التطبيق (اسم المتجر، الأرقام، الضريبة، التفعيل)
+      final settingsFile = File(p.join(backupDir.path, 'backup_settings.tmp'));
+      await settingsFile.writeAsString(jsonEncode(await _readSettings()));
+      encoder.addFile(settingsFile, _settingsFileName);
+      await _deleteIfExists(settingsFile);
+
       encoder.close();
 
       final backupFileSize = await File(backupPath).length();
@@ -79,7 +162,13 @@ class BackupService {
   }
 
   /// Restore backup from file
+  ///
+  /// خطوات آمنة: نفك الأرشيف إلى ملف مؤقت أولاً، ثم نغلق قاعدة البيانات،
+  /// ثم نستبدل الملف (بعد أخذ نسخة من الحالة الحالية)، ثم نستعيد الإعدادات.
+  /// بعدها يجب إعادة تشغيل التطبيق (شاشة الإعدادات تعرض هذا التنبيه).
   Future<BackupResult> restoreBackup(String backupPath) async {
+    File? staging;
+
     try {
       final backupFile = File(backupPath);
 
@@ -94,8 +183,9 @@ class BackupService {
       final bytes = await backupFile.readAsBytes();
       final archive = ZipDecoder().decodeBytes(bytes);
 
-      // Find database file in archive
-      final dbEntry = archive.findFile('store_management.db');
+      // ✅ ندعم النسخ القديمة أيضاً (كانت تحمل اسم store_management.db)
+      final dbEntry = archive.findFile(kDatabaseFileName) ??
+          archive.findFile('store_management.db');
 
       if (dbEntry == null) {
         return BackupResult(
@@ -104,27 +194,51 @@ class BackupService {
         );
       }
 
-      // Get database location
-      final dbFolder = await getApplicationDocumentsDirectory();
-      final dbFile = File(p.join(dbFolder.path, 'store_management.db'));
+      final dbFile = await getDatabaseFile();
 
-      // Create backup of current database before restoring
+      // ✅ 1) نفك قاعدة البيانات إلى ملف مؤقت قبل إغلاق التطبيق/القاعدة
+      staging = File('${dbFile.path}.restore_tmp');
+      await staging.writeAsBytes(dbEntry.content as List<int>, flush: true);
+
+      // ✅ 2) نسخة أمان من قاعدة البيانات الحالية قبل الاستبدال
       if (await dbFile.exists()) {
-        final backupCurrent = File(p.join(
-          dbFolder.path,
-          'store_management_before_restore.db',
-        ));
-        await dbFile.copy(backupCurrent.path);
+        await dbFile.copy('${dbFile.path}.before_restore');
       }
 
-      // Write restored database
-      await File(dbFile.path).writeAsBytes(dbEntry.content as List<int>);
+      // ✅ 3) إغلاق قاعدة البيانات قبل استبدال الملف (Drift/sqlite)
+      await database.close();
+
+      // ✅ 4) حذف ملفات WAL/SHM القديمة حتى لا تُقرأ مع القاعدة الجديدة
+      await _deleteIfExists(File('${dbFile.path}-wal'));
+      await _deleteIfExists(File('${dbFile.path}-shm'));
+
+      // ✅ 5) استبدال الملف
+      await staging.copy(dbFile.path);
+      await _deleteIfExists(staging);
+
+      // ✅ 6) استعادة الإعدادات إن كانت النسخة تحتوي عليها
+      final settingsEntry = archive.findFile(_settingsFileName);
+      if (settingsEntry != null) {
+        try {
+          final decoded = jsonDecode(utf8.decode(settingsEntry.content as List<int>));
+          if (decoded is Map<String, dynamic>) {
+            await _applySettings(decoded);
+          }
+        } catch (_) {
+          // الإعدادات تالفة: القاعدة استُعيدت، ونكمل بدون إعدادات
+        }
+      }
 
       return BackupResult(
         success: true,
         message: 'تم استعادة النسخة الاحتياطية بنجاح',
+        backupPath: backupPath,
+        restartRequired: true,
       );
     } catch (e) {
+      // تنظيف الملف المؤقت في حال الفشل
+      if (staging != null) await _deleteIfExists(staging);
+
       return BackupResult(
         success: false,
         message: 'فشل استعادة النسخة الاحتياطية: $e',
@@ -269,8 +383,7 @@ class BackupService {
   /// Get database file size
   Future<int> getDatabaseSize() async {
     try {
-      final dbFolder = await getApplicationDocumentsDirectory();
-      final dbFile = File(p.join(dbFolder.path, 'store_management.db'));
+      final dbFile = await getDatabaseFile();
 
       if (!await dbFile.exists()) return 0;
 
@@ -288,12 +401,14 @@ class BackupResult {
   final String message;
   final String? backupPath;
   final int? backupSize;
+  final bool restartRequired;
 
   BackupResult({
     required this.success,
     required this.message,
     this.backupPath,
     this.backupSize,
+    this.restartRequired = false,
   });
 }
 

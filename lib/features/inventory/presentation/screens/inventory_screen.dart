@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:win32/win32.dart';
 import '../../../../core/database/app_database.dart';
-import '../../../../core/utils/validation_helper.dart';
 
 class InventoryScreen extends StatefulWidget {
   final AppDatabase database;
@@ -176,11 +175,38 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   Future<void> _deleteItem(Item item) async {
+    // ✅ الحذف لا يمس الفواتير القديمة، لكن الصنف المحذوف يختفي من حساب
+    // المكسب الفعلي للفواتير القديمة ومن المرتجعات، فنوضّح ذلك قبل الحذف
+    var salesCount = 0;
+    try {
+      salesCount = await widget.database.countSaleItemsForItem(item.id);
+    } catch (_) {
+      salesCount = 0;
+    }
+
+    if (!mounted) return;
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('تأكيد الحذف'),
-        content: Text('هل أنت متأكد من حذف "${item.name}"؟'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('هل أنت متأكد من حذف "${item.name}"؟'),
+            if (salesCount > 0) ...[
+              const SizedBox(height: 12),
+              Text(
+                'هذا الصنف موجود في $salesCount سطر بيع سابق.\n'
+                'الفواتير نفسها لن تتأثر، لكن المكسب الفعلي لهذه الفواتير سيفقد سعر شراء الصنف، '
+                'ولن تستطيع إرجاعه من شاشة المرتجعات.\n\n'
+                'البديل الأفضل: اجعل الكمية صفر بدل الحذف.',
+                style: const TextStyle(color: Colors.red, fontSize: 13),
+              ),
+            ],
+          ],
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
           TextButton(
@@ -829,75 +855,114 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           onPressed: () async {
                             if (!formKey.currentState!.validate()) return;
                             try {
-                              int finalStock;
-                              String successMessage;
-                              
-                              if (isExistingItem) {
-                                final currentStock = int.parse(stockController.text);
-                                final additionalStock = newStockController.text.trim().isEmpty 
-                                    ? 0 
-                                    : int.parse(newStockController.text);
-                                
-                                if (additionalStock > 0) {
-                                  finalStock = currentStock + additionalStock;
-                                  successMessage = 'تم تحديث الصنف وإضافة $additionalStock قطعة - الإجمالي: $finalStock';
-                                } else {
-                                  finalStock = currentStock;
-                                  successMessage = 'تم تحديث بيانات الصنف - الكمية: $finalStock';
-                                }
-                              } else {
-                                finalStock = stockController.text.trim().isEmpty 
-                                    ? 0 
-                                    : int.parse(stockController.text);
-                                successMessage = 'تمت إضافة الصنف بنجاح';
+                              final newPrice = double.tryParse(priceController.text.trim());
+                              if (newPrice == null) {
+                                _showError('سعر القطعة غير صحيح');
+                                return;
                               }
-                              
-                              // Bundle fields removed - feature disabled
-                              
-                              // ✅ Purchase price (optional)
+
+                              // ✅ سعر الشراء (اختياري)
                               final purchasePrice = purchasePriceController.text.trim().isNotEmpty
-                                  ? double.tryParse(purchasePriceController.text)
+                                  ? double.tryParse(purchasePriceController.text.trim())
                                   : null;
-                                  
-                              // ✅ Auto-generate barcode for new items (5-6 digits)
-                              String itemCode;
+
+                              final typedCode = codeController.text.trim();
+
                               if (item == null) {
-                                // New item - generate barcode based on current item count
-                                final itemCount = await widget.database.getItemsCount();
-                                itemCode = ValidationHelper.generateBarcode(itemCount);
+                                // ===== صنف جديد =====
+                                final stock = stockController.text.trim().isEmpty
+                                    ? 0
+                                    : int.parse(stockController.text);
+
+                                // ✅ نحافظ على الكود الممسوح/المكتوب إن وجد، وإلا نولّد كوداً فريداً
+                                var itemCode = typedCode.isNotEmpty
+                                    ? typedCode
+                                    : await widget.database.generateUniqueItemCode();
+
+                                var inserted = false;
+                                Object? lastError;
+                                for (var attempt = 0; attempt < 5 && !inserted; attempt++) {
+                                  try {
+                                    await widget.database.insertItem(
+                                      ItemsCompanion.insert(
+                                        code: itemCode,
+                                        name: nameController.text.trim(),
+                                        color: drift.Value(selectedColor),
+                                        size: drift.Value(selectedSize),
+                                        price: newPrice,
+                                        purchasePrice: drift.Value(purchasePrice),
+                                        stockQty: drift.Value(stock),
+                                        updatedAt: drift.Value(DateTime.now()),
+                                      ),
+                                    );
+                                    inserted = true;
+                                  } catch (e) {
+                                    lastError = e;
+                                    final isUnique =
+                                        e.toString().toLowerCase().contains('unique');
+                                    // الكود مكتوب/ممسوح بواسطة المستخدم: لا نغيّره، نبلّغه بالسبب
+                                    if (!isUnique || typedCode.isNotEmpty) rethrow;
+                                    // الكود المولّد تصادف: نولّد غيره ونحاول مرة أخرى
+                                    itemCode = await widget.database.generateUniqueItemCode();
+                                  }
+                                }
+                                if (!inserted) {
+                                  throw lastError ?? Exception('فشل حفظ الصنف');
+                                }
+                                _showSuccess('تمت إضافة الصنف بنجاح');
                               } else {
-                                // Existing item - keep old code
-                                itemCode = codeController.text.trim();
-                              }
-                              
-                              final companion = ItemsCompanion.insert(
-                                id: item != null ? drift.Value(item.id) : const drift.Value.absent(),
-                                code: itemCode,
-                                name: nameController.text.trim(),
-                                color: drift.Value(selectedColor), // ✅ من الـ dropdown
-                                size: drift.Value(selectedSize), // ✅ من الـ dropdown
-                                price: double.parse(priceController.text),
-                                purchasePrice: drift.Value(purchasePrice), // ✅ NEW
-                                stockQty: drift.Value(finalStock),
-                                // Bundle fields set to null (feature disabled)
-                                bundleBarcode: const drift.Value(null),
-                                bundleQty: const drift.Value(null),
-                                bundlePrice: const drift.Value(null),
-                                bundlePurchasePrice: const drift.Value(null),
-                                updatedAt: drift.Value(DateTime.now()),
-                              );
-                              
-                              if (item == null) {
-                                await widget.database.insertItem(companion);
-                                _showSuccess(successMessage);
-                              } else {
-                                await widget.database.updateItem(companion);
+                                // ===== تعديل صنف موجود =====
+                                // ✅ نقرأ الصف الحالي من قاعدة البيانات (كمية حديثة)
+                                // ثم نكتب الحقول المعدّلة فقط، فلا نفقد اللون أو المقاس
+                                // أو سعر الشراء أو تاريخ الإنشاء أو بيانات العروض
+                                final fresh = await widget.database.getItemById(item.id);
+                                if (fresh == null) {
+                                  _showError('الصنف غير موجود في المخزن');
+                                  return;
+                                }
+
+                                final additionalStock = newStockController.text.trim().isEmpty
+                                    ? 0
+                                    : int.parse(newStockController.text);
+
+                                // الكمية المعروضة في الحقل هي المصدر: نأخذها كما هي
+                                // وإن أضاف المستخدم كمية جديدة نضيفها فوق الكمية الحديثة
+                                // وإذا لم يعدّل الحقل نستخدم الكمية الحديثة من القاعدة
+                                // حتى لا نكتب فوق بيع حدث والنافذة مفتوحة
+                                final stockField = int.parse(stockController.text);
+                                final userChangedStockField = stockField != item.stockQty;
+                                final finalStock = additionalStock > 0
+                                    ? fresh.stockQty + additionalStock
+                                    : (userChangedStockField
+                                        ? stockField
+                                        : fresh.stockQty);
+
+                                final successMessage = additionalStock > 0
+                                    ? 'تم تحديث الصنف وإضافة $additionalStock قطعة - الإجمالي: $finalStock'
+                                    : 'تم تحديث بيانات الصنف - الكمية: $finalStock';
+
+                                await widget.database.updateItem(
+                                  fresh.toCompanion(true).copyWith(
+                                    code: drift.Value(
+                                        typedCode.isNotEmpty ? typedCode : fresh.code),
+                                    name: drift.Value(nameController.text.trim()),
+                                    color: drift.Value(selectedColor),
+                                    size: drift.Value(selectedSize),
+                                    price: drift.Value(newPrice),
+                                    purchasePrice: drift.Value(purchasePrice),
+                                    stockQty: drift.Value(finalStock),
+                                    updatedAt: drift.Value(DateTime.now()),
+                                  ),
+                                );
                                 _showSuccess(successMessage);
                               }
                               _loadItems(refresh: true);
                               if (context.mounted) Navigator.pop(context);
                             } catch (e) {
-                              _showError('حدث خطأ: $e');
+                              final message = e.toString().toLowerCase().contains('unique')
+                                  ? 'هذا الكود مستخدم بالفعل لصنف آخر'
+                                  : 'حدث خطأ: $e';
+                              _showError(message);
                             }
                           },
                           icon: Icon(isExistingItem ? Icons.save : Icons.add),

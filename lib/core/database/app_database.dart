@@ -511,6 +511,51 @@ class AppDatabase extends _$AppDatabase {
   
   Future<int> deleteItem(int id) =>
       (delete(items)..where((i) => i.id.equals(id))).go();
+
+  /// ✅ توليد كود فريد للصنف (10001, 10002, ...)
+  /// يعتمد على أكبر كود رقمي موجود + 1 بدل عدد الأصناف، حتى لا يتكرر الكود بعد حذف أصناف
+  Future<String> generateUniqueItemCode() async {
+    final result = await customSelect(
+      "SELECT MAX(CAST(code AS INTEGER)) AS max_code FROM items WHERE code GLOB '[0-9]*'",
+      readsFrom: {items},
+    ).getSingle();
+
+    final rawMax = result.data['max_code'];
+    final maxCode = rawMax is int ? rawMax : int.tryParse('${rawMax ?? ''}');
+
+    var next = (maxCode ?? 10000) + 1;
+    if (next < 10001) next = 10001;
+
+    // تأكيد إضافي: لا نُرجع كوداً موجوداً بالفعل
+    while (true) {
+      final code = next.toString();
+      final existing = await getItemByCode(code);
+      if (existing == null) return code;
+      next++;
+    }
+  }
+
+  /// ✅ تعديل كمية المخزون بأمان
+  /// يقرأ صف الصنف كامل ثم يكتب الكمية فقط، فلا يفقد اللون أو المقاس أو سعر الشراء
+  /// أو بيانات العروض أو تاريخ الإنشاء (بخلاف replace ببيانات ناقصة)
+  Future<void> adjustStockQty(int itemId, int delta) async {
+    final item = await getItemById(itemId);
+    if (item == null) {
+      throw Exception('الصنف غير موجود في المخزن');
+    }
+
+    final newQty = item.stockQty + delta;
+    if (newQty < 0) {
+      throw Exception('الكمية المتاحة في المخزن: ${item.stockQty}');
+    }
+
+    await updateItem(
+      item.toCompanion(true).copyWith(
+        stockQty: Value(newQty),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
   
   // Search items by name or code with limit for POS
   Future<List<Item>> searchItems(String query, {int? limit}) {
@@ -524,6 +569,15 @@ class AppDatabase extends _$AppDatabase {
     }
     
     return q.get();
+  }
+
+  /// ✅ عدد أسطر البيع التي يشير إليها الصنف
+  /// يُستخدم لتوضيح أثر حذف صنف له مبيعات على التقارير والمرتجعات
+  Future<int> countSaleItemsForItem(int itemId) async {
+    final query = selectOnly(saleItems)..addColumns([saleItems.id.count()]);
+    query.where(saleItems.itemId.equals(itemId));
+    final row = await query.getSingle();
+    return row.read(saleItems.id.count()) ?? 0;
   }
 
   // ==================== SALES QUERIES ====================

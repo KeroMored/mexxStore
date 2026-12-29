@@ -19,25 +19,10 @@ Future<void> main() async {
   // Initialize database first
   final database = AppDatabase();
   
-  // Fix admin password if it's wrong
+  // ✅ ملاحظة: لم يعد التطبيق يعيد ضبط كلمة مرور المدير عند كل تشغيل.
+  // المستخدم الافتراضي admin/2020 يُنشأ مرة واحدة فقط عند إنشاء قاعدة البيانات
+  // (انظر onCreate في app_database.dart)، وأي تغيير لكلمة المرور يبقى محفوظاً.
   try {
-    final adminUser = await database.getUserByUsername('admin');
-    if (adminUser != null) {
-      final correctHash = '73a2af8864fc500fa49048bf3003776c19938f360e56bd03663866fb3087884a'; // 2020
-      if (adminUser.passwordHash != correctHash) {
-        await database.updateUser(
-          UsersCompanion.insert(
-            id: Value(adminUser.id),
-            username: adminUser.username,
-            passwordHash: correctHash,
-            fullName: adminUser.fullName,
-            role: adminUser.role,
-          ),
-        );
-        print('Admin password fixed to 2020!');
-      }
-    }
-    
     // Add sample items if database is empty
     final items = await database.getAllItems();
     if (items.isEmpty) {

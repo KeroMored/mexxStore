@@ -27,6 +27,7 @@ class _PosScreenState extends State<PosScreen> {
   final List<CartItem> _cart = [];
   List<Item> _searchResults = [];
   bool _isSearching = false;
+  bool _isProcessingSale = false; // ✅ منع الحفظ المكرر أثناء الحفظ/الطباعة
 
   @override
   void initState() {
@@ -312,8 +313,82 @@ class _PosScreenState extends State<PosScreen> {
     });
   }
 
+  // ✅ حفظ الفاتورة كوحدة واحدة داخل Transaction:
+  // الفاتورة + أصنافها + خصم المخزون. لو فشل أي جزء لا يُحفظ أي شيء.
+  Future<({Sale sale, List<SaleItem> items})> _saveSale() async {
+    final saleDate = DateTime.now();
+    final barcode = 'INV${saleDate.millisecondsSinceEpoch}';
+    final subtotal = _subtotal;
+    final discount = _discount;
+    final total = _total;
+
+    // نسخة ثابتة من السلة حتى لا تتغير أثناء الحفظ
+    final cartSnapshot = _cart
+        .map((c) => CartItem(
+              itemId: c.itemId,
+              code: c.code,
+              name: c.name,
+              price: c.price,
+              qty: c.qty,
+              availableStock: c.availableStock,
+            ))
+        .toList();
+
+    return widget.database.transaction(() async {
+      final saleId = await widget.database.insertSale(SalesCompanion.insert(
+        date: saleDate,
+        subtotal: subtotal,
+        discount: drift.Value(discount),
+        total: total,
+        customerName: const drift.Value(null), // ✅ No customer name
+        barcode: barcode,
+        userId: drift.Value(widget.currentUser.id),
+      ));
+
+      final saleItemsList = <SaleItem>[];
+      for (final cartItem in cartSnapshot) {
+        await widget.database.insertSaleItem(SaleItemsCompanion.insert(
+          saleId: saleId,
+          itemId: cartItem.itemId,
+          itemCode: cartItem.code,
+          itemName: cartItem.name,
+          qty: cartItem.qty,
+          price: cartItem.price,
+          lineTotal: cartItem.price * cartItem.qty,
+        ));
+        saleItemsList.add(SaleItem(
+          id: 0,
+          saleId: saleId,
+          itemId: cartItem.itemId,
+          itemCode: cartItem.code,
+          itemName: cartItem.name,
+          qty: cartItem.qty,
+          price: cartItem.price,
+          lineTotal: cartItem.price * cartItem.qty,
+        ));
+        // ✅ خصم المخزون بأمان: يقرأ صف الصنف كامل ويكتب الكمية فقط
+        await widget.database.adjustStockQty(cartItem.itemId, -cartItem.qty);
+      }
+
+      final sale = Sale(
+        id: saleId,
+        date: saleDate,
+        subtotal: subtotal,
+        discount: discount,
+        total: total,
+        customerName: null, // ✅ No customer name
+        barcode: barcode,
+        userId: widget.currentUser.id,
+        createdAt: saleDate,
+      );
+
+      return (sale: sale, items: saleItemsList);
+    });
+  }
+
   // ✅ البيع مع طباعة مباشرة على الطابعة الحرارية
   Future<void> _completeSaleWithPrint() async {
+    if (_isProcessingSale) return;
     if (_cart.isEmpty) {
       _showError('السلة فارغة');
       return;
@@ -322,62 +397,30 @@ class _PosScreenState extends State<PosScreen> {
       _showError('المبلغ الإجمالي يجب أن يكون أكبر من صفر');
       return;
     }
+
+    setState(() => _isProcessingSale = true);
     try {
-      final barcode = 'INV${DateTime.now().millisecondsSinceEpoch}';
-      final saleId = await widget.database.insertSale(SalesCompanion.insert(
-        date: DateTime.now(),
-        subtotal: _subtotal,
-        discount: drift.Value(_discount),
-        total: _total,
-        customerName: const drift.Value(null), // ✅ No customer name
-        barcode: barcode,
-        userId: drift.Value(widget.currentUser.id),
-      ));
-      
-      final saleItemsList = <SaleItem>[];
-      for (final cartItem in _cart) {
-        await widget.database.insertSaleItem(SaleItemsCompanion.insert(
-          saleId: saleId, itemId: cartItem.itemId, itemCode: cartItem.code, itemName: cartItem.name,
-          qty: cartItem.qty, price: cartItem.price, lineTotal: cartItem.price * cartItem.qty,
-        ));
-        saleItemsList.add(SaleItem(
-          id: 0, saleId: saleId, itemId: cartItem.itemId, itemCode: cartItem.code,
-          itemName: cartItem.name, qty: cartItem.qty, price: cartItem.price,
-          lineTotal: cartItem.price * cartItem.qty,
-        ));
-        final item = await widget.database.getItemById(cartItem.itemId);
-        if (item != null) {
-          await widget.database.updateItem(ItemsCompanion.insert(
-            id: drift.Value(item.id), code: item.code, name: item.name, price: item.price,
-            stockQty: drift.Value(item.stockQty - cartItem.qty), updatedAt: drift.Value(DateTime.now()),
-          ));
-        }
-      }
-      
-      if (mounted) {
-        final sale = Sale(
-          id: saleId, date: DateTime.now(), subtotal: _subtotal, discount: _discount,
-          total: _total, customerName: null, // ✅ No customer name
-          barcode: barcode, userId: widget.currentUser.id, createdAt: DateTime.now(),
-        );
-        
-        _clearCart();
-        
-        // ✅ طباعة مباشرة على الطابعة الحرارية
-        await thermal.ThermalPrinter.printThermalInvoice(
-          context,
-          sale,
-          saleItemsList,
-          widget.database, // ✅ Pass database
-        );
-      }
+      final result = await _saveSale();
+      if (!mounted) return;
+      _clearCart();
+
+      // ✅ طباعة مباشرة على الطابعة الحرارية
+      await thermal.ThermalPrinter.printThermalInvoice(
+        context,
+        result.sale,
+        result.items,
+        widget.database, // ✅ Pass database
+      );
     } catch (e) {
       _showError('حدث خطأ: $e');
+    } finally {
+      if (mounted) setState(() => _isProcessingSale = false);
     }
   }
 
   // ✅ البيع بدون طباعة
   Future<void> _completeSaleWithoutPrint() async {
+    if (_isProcessingSale) return;
     if (_cart.isEmpty) {
       _showError('السلة فارغة');
       return;
@@ -386,37 +429,16 @@ class _PosScreenState extends State<PosScreen> {
       _showError('المبلغ الإجمالي يجب أن يكون أكبر من صفر');
       return;
     }
+
+    setState(() => _isProcessingSale = true);
     try {
-      final barcode = 'INV${DateTime.now().millisecondsSinceEpoch}';
-      final saleId = await widget.database.insertSale(SalesCompanion.insert(
-        date: DateTime.now(),
-        subtotal: _subtotal,
-        discount: drift.Value(_discount),
-        total: _total,
-        customerName: const drift.Value(null), // ✅ No customer name
-        barcode: barcode,
-        userId: drift.Value(widget.currentUser.id),
-      ));
-      
-      for (final cartItem in _cart) {
-        await widget.database.insertSaleItem(SaleItemsCompanion.insert(
-          saleId: saleId, itemId: cartItem.itemId, itemCode: cartItem.code, itemName: cartItem.name,
-          qty: cartItem.qty, price: cartItem.price, lineTotal: cartItem.price * cartItem.qty,
-        ));
-        final item = await widget.database.getItemById(cartItem.itemId);
-        if (item != null) {
-          await widget.database.updateItem(ItemsCompanion.insert(
-            id: drift.Value(item.id), code: item.code, name: item.name, price: item.price,
-            stockQty: drift.Value(item.stockQty - cartItem.qty), updatedAt: drift.Value(DateTime.now()),
-          ));
-        }
-      }
-      
-      if (mounted) {
-        _clearCart();
-      }
+      await _saveSale();
+      if (!mounted) return;
+      _clearCart();
     } catch (e) {
       _showError('حدث خطأ: $e');
+    } finally {
+      if (mounted) setState(() => _isProcessingSale = false);
     }
   }
 
@@ -685,7 +707,7 @@ class _PosScreenState extends State<PosScreen> {
                             child: SizedBox(
                               height: 50,
                               child: ElevatedButton.icon(
-                                onPressed: _cart.isEmpty ? null : () => _completeSaleWithPrint(),
+                                onPressed: _cart.isEmpty || _isProcessingSale ? null : () => _completeSaleWithPrint(),
                                 icon: const Icon(Icons.print, size: 22),
                                 label: const Text(
                                   'طباعة فاتورة',
@@ -703,7 +725,7 @@ class _PosScreenState extends State<PosScreen> {
                             child: SizedBox(
                               height: 50,
                               child: ElevatedButton.icon(
-                                onPressed: _cart.isEmpty ? null : () => _completeSaleWithoutPrint(),
+                                onPressed: _cart.isEmpty || _isProcessingSale ? null : () => _completeSaleWithoutPrint(),
                                 icon: const Icon(Icons.check_circle, size: 22),
                                 label: const Text(
                                   'بدون فاتورة',
