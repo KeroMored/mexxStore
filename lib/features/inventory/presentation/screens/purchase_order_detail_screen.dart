@@ -5,10 +5,61 @@ import 'package:intl/intl.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/utils/label_printer.dart';
 
-/// ✅ تفاصيل طلبية: ما وصل، وما تم بيعه منها، وتعديل أسعار الشراء
+/// ✅ سطر قابل للتعديل داخل الطلبية
+/// original == null يعني سطر جديد يُضاف عند الحفظ
+class _DraftLine {
+  final PurchaseItem? original;
+  int? itemId;
+  String itemCode;
+  String itemName;
+  String? color;
+  String? size;
+  double sellPrice;
+  bool isNewProduct;
+  final TextEditingController qtyController;
+  final TextEditingController costController;
+
+  _DraftLine({
+    this.original,
+    this.itemId,
+    required this.itemCode,
+    required this.itemName,
+    this.color,
+    this.size,
+    required this.sellPrice,
+    this.isNewProduct = false,
+    required int qty,
+    required double cost,
+  })  : qtyController = TextEditingController(text: qty.toString()),
+        costController = TextEditingController(
+          text: cost > 0 ? cost.toStringAsFixed(2) : '',
+        );
+
+  int get qty => int.tryParse(qtyController.text.trim()) ?? 0;
+
+  double get cost => double.tryParse(costController.text.trim()) ?? 0;
+
+  double get lineTotal => qty * cost;
+
+  String get variantLabel {
+    final parts = <String>[
+      if (color != null && color!.trim().isNotEmpty) color!.trim(),
+      if (size != null && size!.trim().isNotEmpty) size!.trim(),
+    ];
+    return parts.join(' / ');
+  }
+
+  void dispose() {
+    qtyController.dispose();
+    costController.dispose();
+  }
+}
+
+/// ✅ تفاصيل طلبية: ما وصل، وما تم بيعه منها، وتعديل الطلبية بالكامل
 ///
-/// قاعدة أساسية: هذه الشاشة لا تُغيّر أي كمية ولا تزيد المخزون أبداً.
-/// سطور الطلبية لقطة لما وصل، وتعديل سطر يُحدّث بيانات الصنف فقط.
+/// - العرض: لقطة ما وصل + «وصل / اتباع / متبقي» مشتقة من المبيعات
+/// - التعديل: كمية السطر، سعر الشراء، إضافة سطر، حذف سطر، المورد والملاحظات
+///   مع تعديل المخزون بفرق الكمية فقط، وبنفس رقم الطلبية دائماً
 class PurchaseOrderDetailScreen extends StatefulWidget {
   final AppDatabase database;
   final int purchaseId;
@@ -26,6 +77,7 @@ class PurchaseOrderDetailScreen extends StatefulWidget {
 class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
   final _supplierController = TextEditingController();
   final _notesController = TextEditingController();
+  final _searchController = TextEditingController();
 
   Purchase? _order;
   List<PurchaseItem> _lines = [];
@@ -33,6 +85,14 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
   bool _isLoading = true;
   bool _isSavingHeader = false;
   bool _hasChanges = false;
+
+  // ===== وضع التعديل =====
+  bool _editing = false;
+  bool _isSavingEdits = false;
+  final List<_DraftLine> _drafts = [];
+  final Set<int> _removedLineIds = {};
+  List<Item> _searchResults = [];
+  bool _isSearching = false;
 
   @override
   void initState() {
@@ -44,6 +104,10 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
   void dispose() {
     _supplierController.dispose();
     _notesController.dispose();
+    _searchController.dispose();
+    for (final draft in _drafts) {
+      draft.dispose();
+    }
     super.dispose();
   }
 
@@ -108,6 +172,16 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
 
   int get _totalQty => _lines.fold(0, (sum, line) => sum + line.qty);
 
+  double get _draftTotal => _drafts.fold(0.0, (sum, line) => sum + line.lineTotal);
+
+  int get _draftQty => _drafts.fold(0, (sum, line) => sum + line.qty);
+
+  int _soldForLine(int lineId) {
+    final sold = _soldByLine[lineId] ?? 0;
+    return sold < 0 ? 0 : sold;
+  }
+
+  // ==================== رأس الطلبية ====================
   Future<void> _saveHeader() async {
     final order = _order;
     if (order == null || _isSavingHeader) return;
@@ -145,60 +219,124 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
     }
   }
 
-  /// ✅ تعديل سطر: سعر الشراء وبيانات الصنف فقط
-  /// لا يغيّر الكمية ولا يزيد المخزون ولا ينشئ سطراً جديداً
-  Future<void> _editLine(PurchaseItem line) async {
-    final costController =
-        TextEditingController(text: line.costPrice > 0 ? line.costPrice.toStringAsFixed(2) : '');
-    final nameController = TextEditingController(text: line.itemName);
-    final colorController = TextEditingController(text: line.color ?? '');
-    final sizeController = TextEditingController(text: line.size ?? '');
-    final sellController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
+  // ==================== وضع التعديل ====================
+  void _startEditing() {
+    for (final draft in _drafts) {
+      draft.dispose();
+    }
+    _drafts
+      ..clear()
+      ..addAll(_lines.map((line) => _DraftLine(
+            original: line,
+            itemId: line.itemId,
+            itemCode: line.itemCode,
+            itemName: line.itemName,
+            color: line.color,
+            size: line.size,
+            sellPrice: 0,
+            qty: line.qty,
+            cost: line.costPrice,
+          )));
+    _removedLineIds.clear();
+    _searchController.clear();
+    setState(() {
+      _editing = true;
+      _searchResults = [];
+    });
+  }
 
-    Item? item;
-    if (line.itemId != null) {
-      item = await widget.database.getItemById(line.itemId!);
-      if (!mounted) return;
-      sellController.text = item != null ? item.price.toStringAsFixed(2) : '';
-      if (item != null) {
-        // نعرض بيانات الصنف الحالية، مع الحفاظ على لقطة الطلبية إن كانت مختلفة
-        if (colorController.text.isEmpty) colorController.text = item.color ?? '';
-        if (sizeController.text.isEmpty) sizeController.text = item.size ?? '';
-      }
+  void _cancelEditing() {
+    for (final draft in _drafts) {
+      draft.dispose();
+    }
+    _drafts.clear();
+    _removedLineIds.clear();
+    _searchController.clear();
+    setState(() {
+      _editing = false;
+      _searchResults = [];
+    });
+  }
+
+  void _removeDraft(int index) {
+    final draft = _drafts[index];
+    if (draft.original != null) {
+      _removedLineIds.add(draft.original!.id);
+    }
+    draft.dispose();
+    setState(() => _drafts.removeAt(index));
+  }
+
+  Future<void> _searchItems(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) {
+      setState(() => _searchResults = []);
+      return;
     }
 
-    final saved = await showDialog<bool>(
+    setState(() => _isSearching = true);
+    try {
+      final results = await widget.database.searchItems(q, limit: 30);
+      if (!mounted) return;
+      setState(() {
+        _searchResults = results;
+        _isSearching = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isSearching = false);
+    }
+  }
+
+  void _addExistingItem(Item item) {
+    setState(() {
+      _searchController.clear();
+      _searchResults = [];
+      _drafts.add(_DraftLine(
+        itemId: item.id,
+        itemCode: item.code,
+        itemName: item.name,
+        color: item.color,
+        size: item.size,
+        sellPrice: item.price,
+        qty: 1,
+        cost: item.purchasePrice ?? 0,
+      ));
+    });
+  }
+
+  Future<void> _addNewProduct() async {
+    final nameController = TextEditingController();
+    final colorController = TextEditingController();
+    final sizeController = TextEditingController();
+    final sellController = TextEditingController();
+    final costController = TextEditingController();
+    final qtyController = TextEditingController(text: '1');
+    final formKey = GlobalKey<FormState>();
+
+    final added = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('تعديل: ${line.itemName}'),
+        title: const Row(
+          children: [
+            Icon(Icons.add_box, color: Colors.teal),
+            SizedBox(width: 8),
+            Text('منتج جديد'),
+          ],
+        ),
         content: SizedBox(
-          width: 480,
+          width: 460,
           child: Form(
             key: formKey,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.shade50,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: Colors.amber.shade200),
-                    ),
-                    child: Text(
-                      'الكمية الواردة ${line.qty} قطعة لا تتغيّر من هنا، '
-                      'والمخزون لن يتأثر. التعديل يحدّث بيانات الصنف وسعر الشراء فقط.',
-                      style: TextStyle(fontSize: 12, color: Colors.brown.shade800),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
                   TextFormField(
                     controller: nameController,
+                    autofocus: true,
                     decoration: const InputDecoration(
-                      labelText: 'اسم الصنف',
+                      labelText: 'اسم الصنف *',
                       border: OutlineInputBorder(),
                       prefixIcon: Icon(Icons.inventory_2),
                     ),
@@ -233,41 +371,55 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                     children: [
                       Expanded(
                         child: TextFormField(
-                          controller: costController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
-                          ],
-                          decoration: const InputDecoration(
-                            labelText: 'سعر الشراء (لهذا الصنف)',
-                            border: OutlineInputBorder(),
-                            suffixText: 'ج.م',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
                           controller: sellController,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           inputFormatters: [
                             FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
                           ],
                           decoration: const InputDecoration(
-                            labelText: 'سعر البيع',
+                            labelText: 'سعر البيع *',
                             border: OutlineInputBorder(),
                             suffixText: 'ج.م',
-                            helperText: 'بيانات الصنف',
                           ),
                           validator: (v) {
-                            if (v == null || v.trim().isEmpty) return null;
-                            final price = double.tryParse(v.trim());
+                            final price = double.tryParse(v?.trim() ?? '');
                             if (price == null || price <= 0) return 'سعر غير صحيح';
                             return null;
                           },
                         ),
                       ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextFormField(
+                          controller: costController,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+                          ],
+                          decoration: const InputDecoration(
+                            labelText: 'سعر الشراء',
+                            border: OutlineInputBorder(),
+                            suffixText: 'ج.م',
+                          ),
+                        ),
+                      ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: qtyController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'الكمية الواردة *',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.inventory),
+                    ),
+                    validator: (v) {
+                      final qty = int.tryParse(v?.trim() ?? '');
+                      if (qty == null || qty <= 0) return 'كمية غير صحيحة';
+                      return null;
+                    },
                   ),
                 ],
               ),
@@ -281,77 +433,275 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
               if (!formKey.currentState!.validate()) return;
               Navigator.pop(ctx, true);
             },
-            icon: const Icon(Icons.save),
-            label: const Text('حفظ'),
+            icon: const Icon(Icons.check),
+            label: const Text('إضافة'),
           ),
         ],
       ),
     );
 
-    if (saved == true && _order != null) {
-      final cost = double.tryParse(costController.text.trim()) ?? 0;
-      final sell = double.tryParse(sellController.text.trim()) ?? 0;
-      final name = nameController.text.trim();
-      final color = colorController.text.trim();
-      final size = sizeController.text.trim();
-
-      try {
-        await widget.database.transaction(() async {
-          // 1) السطر نفسه (بدون أي تغيير في الكمية)
-          await widget.database.updatePurchaseItem(
-            line.toCompanion(true).copyWith(
-              itemName: drift.Value(name),
-              color: drift.Value(color.isEmpty ? null : color),
-              size: drift.Value(size.isEmpty ? null : size),
-              costPrice: drift.Value(cost),
-              lineTotal: drift.Value(cost * line.qty),
-            ),
-          );
-
-          // 2) بيانات الصنف في المخزن (بدون أي تغيير في الكمية)
-          final currentItem =
-              line.itemId == null ? null : await widget.database.getItemById(line.itemId!);
-          if (currentItem != null) {
-            await widget.database.updateItem(
-              currentItem.toCompanion(true).copyWith(
-                name: drift.Value(name),
-                color: drift.Value(color.isEmpty ? null : color),
-                size: drift.Value(size.isEmpty ? null : size),
-                price: drift.Value(sell > 0 ? sell : currentItem.price),
-                purchasePrice: drift.Value(cost > 0 ? cost : currentItem.purchasePrice),
-                updatedAt: drift.Value(DateTime.now()),
-              ),
-            );
-          }
-
-          // 3) إجمالي الطلبية يُعاد حسابه من السطور
-          final refreshed = await widget.database.getPurchaseItems(_order!.id);
-          final total = refreshed.fold<double>(0, (sum, l) => sum + l.lineTotal);
-          await widget.database.updatePurchase(
-            _order!.toCompanion(true).copyWith(totalAmount: drift.Value(total)),
-          );
-        });
-
-        if (!mounted) return;
-        _hasChanges = true;
-        await _load();
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم تحديث بيانات الصنف'), backgroundColor: Colors.green),
-        );
-      } catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('فشل التعديل: $e'), backgroundColor: Colors.red),
-        );
-      }
+    if (added == true) {
+      setState(() {
+        _drafts.add(_DraftLine(
+          itemCode: '',
+          itemName: nameController.text.trim(),
+          color: colorController.text.trim().isEmpty ? null : colorController.text.trim(),
+          size: sizeController.text.trim().isEmpty ? null : sizeController.text.trim(),
+          sellPrice: double.tryParse(sellController.text.trim()) ?? 0,
+          qty: int.tryParse(qtyController.text.trim()) ?? 1,
+          cost: double.tryParse(costController.text.trim()) ?? 0,
+          isNewProduct: true,
+        ));
+      });
     }
 
-    costController.dispose();
     nameController.dispose();
     colorController.dispose();
     sizeController.dispose();
     sellController.dispose();
+    costController.dispose();
+    qtyController.dispose();
+  }
+
+  /// ✅ حفظ التعديلات: نفس الطلبية، بدون تكرار، والمخزون يتحرك بفرق الكمية فقط
+  Future<void> _saveEdits() async {
+    final order = _order;
+    if (order == null || _isSavingEdits) return;
+
+    if (_drafts.isEmpty) {
+      _showError('لا يمكن أن تبقى الطلبية بدون أصناف. احذف الطلبية نفسها بدلاً من ذلك.');
+      return;
+    }
+
+    for (final draft in _drafts) {
+      if (draft.qty <= 0) {
+        _showError('كمية "${draft.itemName}" غير صحيحة');
+        return;
+      }
+      if (draft.isNewProduct && draft.sellPrice <= 0) {
+        _showError('سعر بيع "${draft.itemName}" مطلوب');
+        return;
+      }
+    }
+
+    setState(() => _isSavingEdits = true);
+
+    // الأسطر التي تغيّرت كميتها (أو أُضيفت) نحتاج تنبيه المستخدم لطباعة باركود
+    final qtyChangedDrafts = <_DraftLine>[];
+
+    try {
+      await widget.database.transaction(() async {
+        // ===== 1) الأسطر المحذوفة =====
+        for (final lineId in _removedLineIds) {
+          final original = _lines.firstWhere((l) => l.id == lineId);
+          final sold = _soldForLine(lineId);
+          if (sold > 0) {
+            throw Exception(
+              'لا يمكن حذف "${original.itemName}": تم بيع $sold قطعة منه',
+            );
+          }
+          await widget.database.deletePurchaseItem(lineId);
+          if (original.itemId != null) {
+            await widget.database.adjustStockQty(original.itemId!, -original.qty);
+          }
+        }
+
+        // ===== 2) الأسطر الموجودة =====
+        for (final draft in _drafts.where((d) => d.original != null)) {
+          final original = draft.original!;
+          final sold = _soldForLine(original.id);
+
+          if (draft.qty < sold) {
+            throw Exception(
+              'لا يمكن تقليل كمية "${original.itemName}" إلى ${draft.qty}: '
+              'تم بيع $sold قطعة منها',
+            );
+          }
+
+          final delta = draft.qty - original.qty;
+
+          await widget.database.updatePurchaseItem(
+            original.toCompanion(true).copyWith(
+              itemName: drift.Value(draft.itemName),
+              color: drift.Value(draft.color),
+              size: drift.Value(draft.size),
+              qty: drift.Value(draft.qty),
+              costPrice: drift.Value(draft.cost),
+              lineTotal: drift.Value(draft.lineTotal),
+            ),
+          );
+
+          if (original.itemId != null) {
+            // ✅ المخزون يتحرك بفرق الكمية فقط
+            if (delta != 0) {
+              await widget.database.adjustStockQty(original.itemId!, delta);
+              qtyChangedDrafts.add(draft);
+            }
+
+            // ✅ بيانات الصنف في المخزن (بدون أي مساس بالكمية)
+            final currentItem = await widget.database.getItemById(original.itemId!);
+            if (currentItem != null) {
+              await widget.database.updateItem(
+                currentItem.toCompanion(true).copyWith(
+                  name: drift.Value(draft.itemName),
+                  color: drift.Value(draft.color),
+                  size: drift.Value(draft.size),
+                  price: drift.Value(
+                      draft.sellPrice > 0 ? draft.sellPrice : currentItem.price),
+                  purchasePrice: drift.Value(
+                      draft.cost > 0 ? draft.cost : currentItem.purchasePrice),
+                  updatedAt: drift.Value(DateTime.now()),
+                ),
+              );
+            }
+          }
+        }
+
+        // ===== 3) الأسطر الجديدة =====
+        for (final draft in _drafts.where((d) => d.original == null)) {
+          if (draft.itemId == null) {
+            // منتج جديد: ننشئه بكود فريد
+            var code = await widget.database.generateUniqueItemCode();
+            var inserted = false;
+            Object? lastError;
+
+            for (var attempt = 0; attempt < 5 && !inserted; attempt++) {
+              try {
+                draft.itemId = await widget.database.insertItem(
+                  ItemsCompanion.insert(
+                    code: code,
+                    name: draft.itemName,
+                    color: drift.Value(draft.color),
+                    size: drift.Value(draft.size),
+                    price: draft.sellPrice,
+                    purchasePrice: drift.Value(draft.cost > 0 ? draft.cost : null),
+                    stockQty: const drift.Value(0),
+                    updatedAt: drift.Value(DateTime.now()),
+                  ),
+                );
+                draft.itemCode = code;
+                inserted = true;
+              } catch (e) {
+                lastError = e;
+                if (!e.toString().toLowerCase().contains('unique')) rethrow;
+                code = await widget.database.generateUniqueItemCode();
+              }
+            }
+
+            if (!inserted) {
+              throw lastError ?? Exception('فشل إنشاء الصنف "${draft.itemName}"');
+            }
+          }
+
+          await widget.database.insertPurchaseItem(
+            PurchaseItemsCompanion.insert(
+              purchaseId: order.id,
+              itemId: drift.Value(draft.itemId),
+              itemCode: draft.itemCode,
+              itemName: draft.itemName,
+              color: drift.Value(draft.color),
+              size: drift.Value(draft.size),
+              qty: draft.qty,
+              costPrice: draft.cost,
+              lineTotal: draft.lineTotal,
+            ),
+          );
+          await widget.database.adjustStockQty(draft.itemId!, draft.qty);
+          qtyChangedDrafts.add(draft);
+        }
+
+        // ===== 4) الرأس والإجمالي =====
+        final refreshed = await widget.database.getPurchaseItems(order.id);
+        final total = refreshed.fold<double>(0, (sum, l) => sum + l.lineTotal);
+        await widget.database.updatePurchase(
+          order.toCompanion(true).copyWith(
+            supplierName: drift.Value(_supplierController.text.trim()),
+            notes: drift.Value(
+              _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+            ),
+            totalAmount: drift.Value(total),
+          ),
+        );
+      });
+
+      if (!mounted) return;
+
+      final printedLines = List<_DraftLine>.from(qtyChangedDrafts);
+      _cancelEditing();
+      _hasChanges = true;
+      await _load();
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم حفظ تعديلات الطلبية'),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      // ✅ لو تغيّرت كميات، نسأل عن طباعة الباركود بدل ما نسيبه يفقد ملصقات قديمة
+      if (printedLines.isNotEmpty) {
+        await _offerLabelReprint(printedLines);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _showError(e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _isSavingEdits = false);
+    }
+  }
+
+  /// ✅ تنبيه الباركود بعد تغيير الكميات
+  /// الكود نفسه لا يتغيّر أبداً، لكن عدد الملصقات المطبوعة قد لا يطابق الكمية الجديدة
+  Future<void> _offerLabelReprint(List<_DraftLine> changed) async {
+    final names = changed.take(3).map((d) => d.itemName).join('، ');
+    final more = changed.length > 3 ? ' و${changed.length - 3} صنف آخر' : '';
+
+    final printNow = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.print, color: Colors.orange),
+            SizedBox(width: 8),
+            Text('باركود الكميات الجديدة'),
+          ],
+        ),
+        content: Text(
+          'تم تعديل كمية: $names$more.\n\n'
+          'كود الباركود لم يتغيّر، فالملصقات القديمة تبقى صالحة للصنف نفسه، '
+          'لكن عددها قد لا يطابق الكمية الجديدة في الطلبية.\n\n'
+          'تحب نطبع باركود بالكميات الجديدة الآن؟',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقاً')),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.print),
+            label: const Text('طباعة'),
+          ),
+        ],
+      ),
+    );
+
+    if (printNow == true && mounted) {
+      final labels = <LabelData>[];
+      for (final draft in changed) {
+        labels.addAll(
+          LabelPrinter.repeat(
+            LabelData(
+              code: draft.itemCode,
+              name: draft.itemName,
+              variant: draft.variantLabel.isEmpty ? null : draft.variantLabel,
+              price: draft.sellPrice > 0 ? draft.sellPrice : null,
+            ),
+            draft.qty,
+          ),
+        );
+      }
+      await LabelPrinter.printLabels(context, labels);
+    }
   }
 
   Future<void> _printLabels() async {
@@ -378,88 +728,135 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
     await LabelPrinter.printLabels(context, labels);
   }
 
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.red),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final order = _order;
 
-    return PopScope(
-      canPop: true,
-      onPopInvokedWithResult: (didPop, result) {
-        // لا شيء: القائمة تُحدّث نفسها عند الرجوع
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(order == null ? 'طلبية' : 'طلبية #${order.id}'),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => Navigator.pop(context, _hasChanges),
-          ),
-          actions: [
-            TextButton.icon(
-              onPressed: order == null ? null : _printLabels,
-              icon: const Icon(Icons.print),
-              label: const Text('طباعة الباركود'),
-            ),
-          ],
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(order == null ? 'طلبية' : 'طلبية #${order.id}'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () {
+            if (_editing) {
+              _cancelEditing();
+              return;
+            }
+            Navigator.pop(context, _hasChanges);
+          },
         ),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : order == null
-                ? const Center(child: Text('الطلبية غير موجودة'))
-                : Column(
-                    children: [
-                      // ===== رأس الطلبية =====
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        color: Colors.blue.shade50,
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.event, size: 18, color: Colors.blueGrey),
-                                const SizedBox(width: 6),
-                                Text(
-                                  DateFormat('EEEE، d MMMM yyyy - HH:mm', 'ar').format(order.date),
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                                const Spacer(),
-                                Text(
-                                  '${_lines.length} صنف • $_totalQty قطعة',
-                                  style: TextStyle(color: Colors.grey.shade700),
+        actions: _editing
+            ? [
+                TextButton.icon(
+                  onPressed: _isSavingEdits ? null : _saveEdits,
+                  icon: const Icon(Icons.save),
+                  label: const Text('حفظ التعديلات'),
+                ),
+                TextButton(
+                  onPressed: _isSavingEdits ? null : _cancelEditing,
+                  child: const Text('إلغاء'),
+                ),
+              ]
+            : [
+                IconButton(
+                  tooltip: 'تعديل الطلبية',
+                  icon: const Icon(Icons.edit),
+                  onPressed: order == null ? null : _startEditing,
+                ),
+                TextButton.icon(
+                  onPressed: order == null ? null : _printLabels,
+                  icon: const Icon(Icons.print),
+                  label: const Text('طباعة الباركود'),
+                ),
+              ],
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : order == null
+              ? const Center(child: Text('الطلبية غير موجودة'))
+              : Column(
+                  children: [
+                    // ===== رأس الطلبية =====
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      color: _editing ? Colors.orange.shade50 : Colors.blue.shade50,
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.event, size: 18, color: Colors.blueGrey),
+                              const SizedBox(width: 6),
+                              Text(
+                                DateFormat('EEEE، d MMMM yyyy - HH:mm', 'ar').format(order.date),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              if (_editing) ...[
+                                const SizedBox(width: 10),
+                                Container(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.orange.shade100,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    'وضع التعديل',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.orange.shade900,
+                                    ),
+                                  ),
                                 ),
                               ],
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: TextField(
-                                    controller: _supplierController,
-                                    decoration: const InputDecoration(
-                                      labelText: 'المورد',
-                                      prefixIcon: Icon(Icons.local_shipping),
-                                      border: OutlineInputBorder(),
-                                      filled: true,
-                                      fillColor: Colors.white,
-                                      isDense: true,
-                                    ),
+                              const Spacer(),
+                              Text(
+                                _editing
+                                    ? '${_drafts.length} صنف • $_draftQty قطعة'
+                                    : '${_lines.length} صنف • $_totalQty قطعة',
+                                style: TextStyle(color: Colors.grey.shade700),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _supplierController,
+                                  decoration: const InputDecoration(
+                                    labelText: 'المورد',
+                                    prefixIcon: Icon(Icons.local_shipping),
+                                    border: OutlineInputBorder(),
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    isDense: true,
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: TextField(
-                                    controller: _notesController,
-                                    decoration: const InputDecoration(
-                                      labelText: 'ملاحظات',
-                                      prefixIcon: Icon(Icons.notes),
-                                      border: OutlineInputBorder(),
-                                      filled: true,
-                                      fillColor: Colors.white,
-                                      isDense: true,
-                                    ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: TextField(
+                                  controller: _notesController,
+                                  decoration: const InputDecoration(
+                                    labelText: 'ملاحظات',
+                                    prefixIcon: Icon(Icons.notes),
+                                    border: OutlineInputBorder(),
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    isDense: true,
                                   ),
                                 ),
-                                const SizedBox(width: 12),
+                              ),
+                              const SizedBox(width: 12),
+                              if (!_editing)
                                 SizedBox(
                                   height: 44,
                                   child: ElevatedButton.icon(
@@ -468,150 +865,379 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                                     label: const Text('حفظ'),
                                   ),
                                 ),
-                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // ===== إضافة صنف (وضع التعديل) =====
+                    if (_editing) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _searchController,
+                                decoration: const InputDecoration(
+                                  hintText: 'ابحث بالكود أو الاسم لإضافة صنف للطلبية...',
+                                  prefixIcon: Icon(Icons.search),
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                onChanged: _searchItems,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              height: 44,
+                              child: ElevatedButton.icon(
+                                onPressed: _addNewProduct,
+                                icon: const Icon(Icons.add_box),
+                                label: const Text('منتج جديد'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.teal,
+                                  foregroundColor: Colors.white,
+                                ),
+                              ),
                             ),
                           ],
                         ),
                       ),
-
-                      // ===== الأسطر =====
-                      Expanded(
-                        child: _lines.isEmpty
-                            ? const Center(child: Text('لا توجد أصناف في هذه الطلبية'))
-                            : ListView.builder(
-                                padding: const EdgeInsets.all(12),
-                                itemCount: _lines.length,
-                                itemBuilder: (context, index) {
-                                  final line = _lines[index];
-                                  final soldRaw = _soldByLine[line.id] ?? 0;
-                                  final sold = soldRaw < 0
-                                      ? 0
-                                      : (soldRaw > line.qty ? line.qty : soldRaw);
-                                  final remaining = line.qty - sold;
-
-                                  final variant = [
-                                    if (line.color != null && line.color!.trim().isNotEmpty)
-                                      line.color!.trim(),
-                                    if (line.size != null && line.size!.trim().isNotEmpty)
-                                      line.size!.trim(),
-                                  ].join(' / ');
-
-                                  return Card(
-                                    margin: const EdgeInsets.only(bottom: 8),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(10),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            flex: 4,
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  line.itemName,
-                                                  style: const TextStyle(
-                                                      fontWeight: FontWeight.bold),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  [
-                                                    'الكود: ${line.itemCode}',
-                                                    if (variant.isNotEmpty) variant,
-                                                  ].join(' • '),
-                                                  style: TextStyle(
-                                                      fontSize: 12, color: Colors.grey[700]),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          // وصل / اتباع / متبقي
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 10, vertical: 6),
-                                            decoration: BoxDecoration(
-                                              color: Colors.grey.shade100,
-                                              borderRadius: BorderRadius.circular(6),
-                                              border: Border.all(color: Colors.grey.shade300),
-                                            ),
-                                            child: Text(
-                                              'وصل ${line.qty} • اتباع $sold • متبقي $remaining',
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          SizedBox(
-                                            width: 120,
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.end,
-                                              children: [
-                                                Text(
-                                                  line.costPrice > 0
-                                                      ? '${line.costPrice.toStringAsFixed(2)} ج.م'
-                                                      : 'بدون سعر شراء',
-                                                  style: TextStyle(
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: line.costPrice > 0
-                                                        ? Colors.black87
-                                                        : Colors.orange.shade800,
-                                                  ),
-                                                ),
-                                                Text(
-                                                  'الإجمالي: ${line.lineTotal.toStringAsFixed(2)}',
-                                                  style: TextStyle(
-                                                      fontSize: 11, color: Colors.grey[700]),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          IconButton(
-                                            tooltip: 'تعديل بيانات الصنف وسعر الشراء',
-                                            icon: const Icon(Icons.edit, color: Colors.blue),
-                                            onPressed: () => _editLine(line),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                      ),
-
-                      // ===== الإجمالي =====
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
-                          border: Border(top: BorderSide(color: Colors.grey.shade300)),
+                      if (_isSearching) const LinearProgressIndicator(minHeight: 2),
+                      if (_searchResults.isNotEmpty)
+                        Container(
+                          height: 150,
+                          margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.grey.shade300),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: ListView.builder(
+                            itemCount: _searchResults.length,
+                            itemBuilder: (context, index) {
+                              final item = _searchResults[index];
+                              final variant = [
+                                if (item.color != null && item.color!.isNotEmpty) item.color!,
+                                if (item.size != null && item.size!.isNotEmpty) item.size!,
+                              ].join(' / ');
+                              return ListTile(
+                                dense: true,
+                                leading: const Icon(Icons.inventory_2, color: Colors.blue),
+                                title: Text(item.name),
+                                subtitle: Text(
+                                  'الكود: ${item.code}'
+                                  '${variant.isEmpty ? '' : ' • $variant'}'
+                                  ' • السعر: ${item.price.toStringAsFixed(2)} ج.م'
+                                  ' • المتاح: ${item.stockQty}',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                trailing: const Icon(Icons.add_circle, color: Colors.green),
+                                onTap: () => _addExistingItem(item),
+                              );
+                            },
+                          ),
                         ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                         child: Row(
                           children: [
-                            const Icon(Icons.info_outline, size: 18, color: Colors.grey),
+                            Icon(Icons.info_outline, size: 16, color: Colors.orange.shade800),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                'هذه الطلبية سجل لما وصل: تعديل الأسعار أو بيانات الصنف لا يغيّر الكميات ولا المخزون.',
-                                style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
-                              ),
-                            ),
-                            Text(
-                              'إجمالي التكلفة: ${_total.toStringAsFixed(2)} ج.م',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.green.shade800,
+                                'الكمية هنا هي كمية الوصول. تغييرها يعدّل المخزون بالفرق فقط، '
+                                'ولا يمكن تقليلها لأقل من الكمية المبيعة.',
+                                style: TextStyle(fontSize: 11, color: Colors.orange.shade900),
                               ),
                             ),
                           ],
                         ),
                       ),
                     ],
+
+                    // ===== الأسطر =====
+                    Expanded(
+                      child: _editing ? _buildEditList() : _buildViewList(),
+                    ),
+
+                    // ===== الإجمالي =====
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade100,
+                        border: Border(top: BorderSide(color: Colors.grey.shade300)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.info_outline, size: 18, color: Colors.grey),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _editing
+                                  ? 'التعديل يحفظ بنفس رقم الطلبية: بدون تكرار، والإجمالي يُحسب من السطور.'
+                                  : 'هذه الطلبية سجل لما وصل: تعديل الأسعار أو بيانات الصنف لا يغيّر الكميات ولا المخزون.',
+                              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                            ),
+                          ),
+                          Text(
+                            'إجمالي التكلفة: '
+                            '${(_editing ? _draftTotal : _total).toStringAsFixed(2)} ج.م',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.green.shade800,
+                            ),
+                          ),
+                          if (_editing) ...[
+                            const SizedBox(width: 16),
+                            SizedBox(
+                              height: 44,
+                              child: OutlinedButton.icon(
+                                onPressed: _isSavingEdits ? null : _cancelEditing,
+                                icon: const Icon(Icons.close),
+                                label: const Text('إلغاء'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              height: 44,
+                              child: ElevatedButton.icon(
+                                onPressed: _isSavingEdits ? null : _saveEdits,
+                                icon: _isSavingEdits
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.save),
+                                label: const Text('حفظ التعديلات'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.green,
+                                  foregroundColor: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+    );
+  }
+
+  Widget _buildViewList() {
+    if (_lines.isEmpty) {
+      return const Center(child: Text('لا توجد أصناف في هذه الطلبية'));
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(12),
+      itemCount: _lines.length,
+      itemBuilder: (context, index) {
+        final line = _lines[index];
+        final soldRaw = _soldByLine[line.id] ?? 0;
+        final sold = soldRaw < 0 ? 0 : (soldRaw > line.qty ? line.qty : soldRaw);
+        final remaining = line.qty - sold;
+
+        final variant = [
+          if (line.color != null && line.color!.trim().isNotEmpty) line.color!.trim(),
+          if (line.size != null && line.size!.trim().isNotEmpty) line.size!.trim(),
+        ].join(' / ');
+
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 4,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        line.itemName,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          'الكود: ${line.itemCode}',
+                          if (variant.isNotEmpty) variant,
+                        ].join(' • '),
+                        style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                      ),
+                    ],
                   ),
-      ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Text(
+                    'وصل ${line.qty} • اتباع $sold • متبقي $remaining',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 120,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        line.costPrice > 0
+                            ? '${line.costPrice.toStringAsFixed(2)} ج.م'
+                            : 'بدون سعر شراء',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: line.costPrice > 0
+                              ? Colors.black87
+                              : Colors.orange.shade800,
+                        ),
+                      ),
+                      Text(
+                        'الإجمالي: ${line.lineTotal.toStringAsFixed(2)}',
+                        style: TextStyle(fontSize: 11, color: Colors.grey[700]),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'تعديل الطلبية',
+                  icon: const Icon(Icons.edit, color: Colors.blue),
+                  onPressed: _startEditing,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildEditList() {
+    if (_drafts.isEmpty) {
+      return const Center(
+        child: Text('الطلبية بدون أصناف. أضف صنفاً قبل الحفظ.'),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(12),
+      itemCount: _drafts.length,
+      itemBuilder: (context, index) {
+        final draft = _drafts[index];
+        final sold = draft.original == null ? 0 : _soldForLine(draft.original!.id);
+
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          color: draft.original == null ? Colors.teal.shade50 : null,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 4,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              draft.itemName,
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          if (draft.original == null)
+                            Container(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.teal.shade100,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: const Text(
+                                'جديد',
+                                style: TextStyle(fontSize: 11, color: Colors.teal),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          if (draft.itemCode.isNotEmpty) 'الكود: ${draft.itemCode}',
+                          if (draft.variantLabel.isNotEmpty) draft.variantLabel,
+                          if (sold > 0) 'مبيع منها: $sold',
+                        ].join(' • '),
+                        style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                      ),
+                    ],
+                  ),
+                ),
+                // الكمية
+                SizedBox(
+                  width: 90,
+                  child: TextField(
+                    controller: draft.qtyController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'الكمية',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                // سعر الشراء
+                SizedBox(
+                  width: 120,
+                  child: TextField(
+                    controller: draft.costController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'سعر الشراء',
+                      suffixText: 'ج.م',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 100,
+                  child: Text(
+                    '${draft.lineTotal.toStringAsFixed(2)} ج.م',
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'حذف السطر',
+                  icon: const Icon(Icons.delete, color: Colors.red),
+                  onPressed: () => _removeDraft(index),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

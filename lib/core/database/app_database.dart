@@ -1061,9 +1061,14 @@ class AppDatabase extends _$AppDatabase {
   Future<List<PurchaseItem>> getPurchaseItems(int purchaseId) =>
       (select(purchaseItems)..where((pi) => pi.purchaseId.equals(purchaseId))).get();
 
-  /// ✅ تعديل سطر طلبية (سعر الشراء/البيانات) بدون أي مساس بالمخزون
+  /// ✅ تعديل سطر طلبية
+  /// (المخزون يتحرك من شاشة الطلبية بفرق الكمية فقط)
   Future<bool> updatePurchaseItem(PurchaseItemsCompanion item) =>
       update(purchaseItems).replace(item);
+
+  /// ✅ حذف سطر من طلبية
+  Future<int> deletePurchaseItem(int id) =>
+      (delete(purchaseItems)..where((pi) => pi.id.equals(id))).go();
 
   // ==================== PURCHASE ORDERS (الطلبيات) ====================
 
