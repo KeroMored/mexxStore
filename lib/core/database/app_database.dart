@@ -208,6 +208,52 @@ class PurchaseItems extends Table {
   RealColumn get lineTotal => real()();
 }
 
+// ==================== SHOPS TABLE (المحلات) ====================
+// ✅ محلاته الأخرى التي يتم التحويل بينها وبين هذا المحل
+// التعطيل بدل الحذف حتى لا نفقد الحركات القديمة
+class Shops extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 100).unique()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  TextColumn get notes => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ==================== TRANSFERS TABLE (صادر / وارد) ====================
+// kind: 'out' صادر (من محلنا للمحل الآخر)، 'in' وارد (من المحل الآخر لنا)
+// ونترك المجال لمستقبلاً لنوع 'settlement' (تسديد) بدون تغيير الجداول
+class Transfers extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get shopId => integer().references(Shops, #id)();
+  TextColumn get kind => text().withLength(min: 2, max: 20)();
+  DateTimeColumn get date => dateTime()();
+  RealColumn get totalPurchaseValue => real().withDefault(const Constant(0))();
+  RealColumn get totalSellingValue => real().withDefault(const Constant(0))();
+  IntColumn get totalQty => integer().withDefault(const Constant(0))();
+  TextColumn get notes => text().nullable()();
+  IntColumn get userId => integer().nullable().references(Users, #id)();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+// ==================== TRANSFER ITEMS TABLE ====================
+// لقطة لما تحرك: الاسم والكود واللون والمقاس والأسعار وقت الحركة
+class TransferItems extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get transferId =>
+      integer().references(Transfers, #id, onDelete: KeyAction.cascade)();
+  IntColumn get itemId => integer().nullable().references(Items, #id)();
+  TextColumn get itemCode => text()();
+  TextColumn get itemName => text()();
+  TextColumn get color => text().nullable()();
+  TextColumn get size => text().nullable()();
+  IntColumn get qty =>
+      integer().check(const CustomExpression('qty > 0 AND qty <= 999999'))();
+  RealColumn get purchasePrice => real().withDefault(const Constant(0))();
+  RealColumn get sellingPrice => real().withDefault(const Constant(0))();
+  RealColumn get linePurchaseTotal => real().withDefault(const Constant(0))();
+  RealColumn get lineSellingTotal => real().withDefault(const Constant(0))();
+}
+
 // ==================== DATABASE ====================
 @DriftDatabase(tables: [
   Items,
@@ -225,6 +271,9 @@ class PurchaseItems extends Table {
   Expenses,
   Purchases,
   PurchaseItems,
+  Shops,
+  Transfers,
+  TransferItems,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(impl.connect());
@@ -233,7 +282,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 9; // ✅ Version 9 - added color/size snapshot to purchase_items (طلبيات)
+  int get schemaVersion => 10; // ✅ Version 9 - added color/size snapshot to purchase_items (طلبيات)
 
   @override
   MigrationStrategy get migration {
@@ -306,6 +355,20 @@ class AppDatabase extends _$AppDatabase {
         );
         await m.database.customStatement(
           'CREATE INDEX idx_audit_logs_entity ON audit_logs(entity_type, entity_id);',
+        );
+        
+        // الصادر والوارد
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_transfers_shop_id ON transfers(shop_id);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_transfers_date ON transfers(date DESC);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_transfer_items_transfer_id ON transfer_items(transfer_id);',
+        );
+        await m.database.customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_transfer_items_item_id ON transfer_items(item_id);',
         );
         
         // Purchase items indexes (طلبيات)
@@ -407,6 +470,26 @@ class AppDatabase extends _$AppDatabase {
           // ✅ Migration from version 5/6 to 7: Add color and size fields
           await m.addColumn(items, items.color);
           await m.addColumn(items, items.size);
+        }
+        
+        if (from < 10) {
+          // ✅ Migration 9 -> 10: جداول المحلات والصادر/الوارد
+          await m.createTable(shops);
+          await m.createTable(transfers);
+          await m.createTable(transferItems);
+          
+          await m.database.customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_transfers_shop_id ON transfers(shop_id);',
+          );
+          await m.database.customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_transfers_date ON transfers(date DESC);',
+          );
+          await m.database.customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_transfer_items_transfer_id ON transfer_items(transfer_id);',
+          );
+          await m.database.customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_transfer_items_item_id ON transfer_items(item_id);',
+          );
         }
         
         if (from < 9) {
@@ -1348,6 +1431,210 @@ class AppDatabase extends _$AppDatabase {
 
   Future<int> deleteSize(int id) =>
       (delete(availableSizes)..where((s) => s.id.equals(id))).go();
+
+  // ==================== SHOPS QUERIES (المحلات) ====================
+  Future<List<Shop>> getAllShops({bool includeInactive = false}) {
+    final query = select(shops)..orderBy([(s) => OrderingTerm.asc(s.name)]);
+    if (!includeInactive) {
+      query.where((s) => s.isActive.equals(true));
+    }
+    return query.get();
+  }
+
+  Future<Shop?> getShopById(int id) =>
+      (select(shops)..where((s) => s.id.equals(id))).getSingleOrNull();
+
+  Future<Shop?> getShopByName(String name) =>
+      (select(shops)..where((s) => s.name.equals(name.trim()))).getSingleOrNull();
+
+  Future<int> insertShop(ShopsCompanion shop) => into(shops).insert(shop);
+
+  Future<bool> updateShop(ShopsCompanion shop) => update(shops).replace(shop);
+
+  // ==================== TRANSFERS QUERIES (صادر ووارد) ====================
+  Future<int> insertTransfer(TransfersCompanion transfer) =>
+      into(transfers).insert(transfer);
+
+  Future<void> insertTransferItems(List<TransferItemsCompanion> items) async {
+    if (items.isEmpty) return;
+    await batch((batch) {
+      batch.insertAll(transferItems, items);
+    });
+  }
+
+  Future<Transfer?> getTransferById(int id) =>
+      (select(transfers)..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  Future<List<TransferItem>> getTransferItems(int transferId) =>
+      (select(transferItems)..where((ti) => ti.transferId.equals(transferId))).get();
+
+  Future<int> deleteTransferItemsByTransferId(int transferId) =>
+      (delete(transferItems)..where((ti) => ti.transferId.equals(transferId))).go();
+
+  Future<int> deleteTransfer(int id) =>
+      (delete(transfers)..where((t) => t.id.equals(id))).go();
+
+  /// ✅ حركات المحل (ممكن تُفلتر بالشهر)
+  Future<List<Transfer>> getTransfers({
+    int? shopId,
+    DateTime? from,
+    DateTime? to,
+    int? limit,
+  }) {
+    final query = select(transfers)
+      ..orderBy([
+        (t) => OrderingTerm.desc(t.date),
+        (t) => OrderingTerm.desc(t.id),
+      ]);
+
+    if (shopId != null) {
+      query.where((t) => t.shopId.equals(shopId));
+    }
+    if (from != null) {
+      query.where((t) => t.date.isBiggerOrEqualValue(from));
+    }
+    if (to != null) {
+      query.where((t) => t.date.isSmallerThanValue(to));
+    }
+    if (limit != null) {
+      query.limit(limit);
+    }
+
+    return query.get();
+  }
+
+  /// ✅ إجماليات الصادر والوارد (بسعر الشراء وبسعر البيع)
+  Future<
+      ({
+        double outValue,
+        double inValue,
+        double outSelling,
+        double inSelling,
+        int qty,
+      })> getTransfersTotals({
+    int? shopId,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final where = <String>[];
+    final vars = <Variable<Object>>[];
+
+    if (shopId != null) {
+      where.add('shop_id = ?');
+      vars.add(Variable<int>(shopId));
+    }
+    if (from != null) {
+      where.add('date >= ?');
+      vars.add(Variable<DateTime>(from));
+    }
+    if (to != null) {
+      where.add('date < ?');
+      vars.add(Variable<DateTime>(to));
+    }
+
+    final whereSql = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+
+    final row = await customSelect(
+      '''
+      SELECT
+        COALESCE(SUM(CASE WHEN kind = 'out' THEN total_purchase_value ELSE 0 END), 0) AS out_value,
+        COALESCE(SUM(CASE WHEN kind = 'in' THEN total_purchase_value ELSE 0 END), 0) AS in_value,
+        COALESCE(SUM(CASE WHEN kind = 'out' THEN total_selling_value ELSE 0 END), 0) AS out_selling,
+        COALESCE(SUM(CASE WHEN kind = 'in' THEN total_selling_value ELSE 0 END), 0) AS in_selling,
+        COALESCE(SUM(total_qty), 0) AS total_qty
+      FROM transfers
+      $whereSql
+      ''',
+      variables: vars,
+      readsFrom: {transfers},
+    ).getSingle();
+
+    double asDouble(String key) {
+      final value = row.data[key];
+      if (value is num) return value.toDouble();
+      return double.tryParse('${value ?? 0}') ?? 0;
+    }
+
+    int asInt(String key) {
+      final value = row.data[key];
+      if (value is int) return value;
+      return int.tryParse('${value ?? 0}') ?? 0;
+    }
+
+    return (
+      outValue: asDouble('out_value'),
+      inValue: asDouble('in_value'),
+      outSelling: asDouble('out_selling'),
+      inSelling: asDouble('in_selling'),
+      qty: asInt('total_qty'),
+    );
+  }
+
+  /// ✅ عدد أسطر الحركات (لعدد الأصناف المتحركة)
+  Future<int> getTransferLinesCount({
+    int? shopId,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final where = <String>[];
+    final vars = <Variable<Object>>[];
+
+    if (shopId != null) {
+      where.add('t.shop_id = ?');
+      vars.add(Variable<int>(shopId));
+    }
+    if (from != null) {
+      where.add('t.date >= ?');
+      vars.add(Variable<DateTime>(from));
+    }
+    if (to != null) {
+      where.add('t.date < ?');
+      vars.add(Variable<DateTime>(to));
+    }
+
+    final whereSql = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+
+    final row = await customSelect(
+      '''
+      SELECT COUNT(*) AS lines
+      FROM transfer_items ti
+      INNER JOIN transfers t ON t.id = ti.transfer_id
+      $whereSql
+      ''',
+      variables: vars,
+      readsFrom: {transfers, transferItems},
+    ).getSingle();
+
+    final value = row.data['lines'];
+    if (value is int) return value;
+    return int.tryParse('${value ?? 0}') ?? 0;
+  }
+
+  /// ✅ رصيد كل محل: موجب = المحل مديون لنا، سالب = نحن مديونون للمحل
+  /// يحسب بسعر الشراء (الجملة)
+  Future<Map<int, double>> getShopBalances() async {
+    final rows = await customSelect(
+      '''
+      SELECT shop_id,
+             COALESCE(SUM(CASE WHEN kind = 'out' THEN total_purchase_value
+                               WHEN kind = 'in' THEN -total_purchase_value
+                               ELSE 0 END), 0) AS balance
+      FROM transfers
+      GROUP BY shop_id
+      ''',
+      readsFrom: {transfers},
+    ).get();
+
+    final result = <int, double>{};
+    for (final row in rows) {
+      final shopId = row.data['shop_id'];
+      final balance = row.data['balance'];
+      final id = shopId is int ? shopId : int.tryParse('${shopId ?? ''}');
+      if (id == null) continue;
+      result[id] = balance is num ? balance.toDouble() : 0;
+    }
+    return result;
+  }
 }
 
 

@@ -6,6 +6,7 @@ import 'features/inventory/presentation/screens/inventory_screen.dart';
 import 'features/sales/presentation/screens/pos_screen.dart';
 import 'features/sales/presentation/screens/financial_archive_screen.dart';
 import 'features/returns/presentation/screens/returns_screen.dart';
+import 'features/transfers/presentation/screens/transfers_home_screen.dart';
 import 'features/settings/presentation/screens/settings_screen.dart';
 
 class MainApp extends StatefulWidget {
@@ -52,6 +53,7 @@ class _MainAppState extends State<MainApp> {
       InventoryScreen(database: widget.database, currentUser: widget.currentUser),
       FinancialArchiveScreen(database: widget.database, currentUser: widget.currentUser),
       ReturnsScreen(database: widget.database, currentUser: widget.currentUser),
+      TransfersHomeScreen(database: widget.database, currentUser: widget.currentUser),
       SettingsScreen(
         database: widget.database,
         authService: widget.authService,
@@ -85,6 +87,11 @@ class _MainAppState extends State<MainApp> {
             icon: Icon(Icons.assignment_return_outlined),
             selectedIcon: Icon(Icons.assignment_return),
             label: 'المرتجعات',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.swap_horiz_outlined),
+            selectedIcon: Icon(Icons.swap_horiz),
+            label: 'صادر ووارد',
           ),
           NavigationDestination(
             icon: Icon(Icons.settings_outlined),
