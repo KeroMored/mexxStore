@@ -98,6 +98,13 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
         _showQuantityDialog(bundleMatch);
         return;
       }
+
+      // ✅ لو المدخل باركود فاتورة: نحمّل كل أصنافها مرة واحدة في قايمة المرتجع
+      final invoice = await widget.database.getSaleByBarcode(query.trim());
+      if (invoice != null && invoice.total > 0) {
+        await _addInvoiceItemsToCart(invoice);
+        return;
+      }
       
       // ✅ Otherwise, search by name (for manual search)
       final results = await widget.database.searchItems(query.trim(), limit: 50);
@@ -113,6 +120,61 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
 
   void _addItemToCart(Item item) {
     _showQuantityDialog(item);
+  }
+
+  /// ✅ باركود فاتورة: نجيب أصناف الفاتورة كلها ونضيفها لقايمة المرتجع بسعر وكمية الفاتورة.
+  /// المستخدم بعد كده يشيل السطور اللي مش عايزها ويدوس إرجاع زي العادي.
+  Future<void> _addInvoiceItemsToCart(Sale invoice) async {
+    try {
+      final saleItems = await widget.database.getSaleItems(invoice.id);
+      if (saleItems.isEmpty) {
+        setState(() => _isSearching = false);
+        _showError('الفاتورة #${invoice.id} مفيش فيها أصناف');
+        return;
+      }
+
+      setState(() {
+        for (final saleItem in saleItems) {
+          final existingIndex = _returnCart.indexWhere(
+            (r) => r.itemId == saleItem.itemId && r.bundleQty == 1,
+          );
+
+          if (existingIndex >= 0) {
+            final newQty = _returnCart[existingIndex].qty + saleItem.qty;
+            final actualQty = ValidationHelper.calculateActualQuantity(newQty, 1);
+            if (actualQty == null) continue;
+            _returnCart[existingIndex] = ReturnItem(
+              itemId: saleItem.itemId,
+              itemCode: saleItem.itemCode,
+              itemName: saleItem.itemName,
+              price: saleItem.price,
+              qty: newQty,
+              actualQty: actualQty,
+              bundleQty: 1,
+            );
+          } else {
+            _returnCart.add(ReturnItem(
+              itemId: saleItem.itemId,
+              itemCode: saleItem.itemCode,
+              itemName: saleItem.itemName,
+              price: saleItem.price,
+              qty: saleItem.qty,
+              actualQty: saleItem.qty,
+              bundleQty: 1,
+            ));
+          }
+        }
+        _searchController.clear();
+        _searchResults = [];
+        _isSearching = false;
+      });
+
+      _showSuccess('تم تحميل ${saleItems.length} صنف من الفاتورة #${invoice.id}');
+      _searchFocus.requestFocus();
+    } catch (e) {
+      setState(() => _isSearching = false);
+      _showError('خطأ في تحميل الفاتورة: $e');
+    }
   }
 
   void _showQuantityDialog(Item item) {

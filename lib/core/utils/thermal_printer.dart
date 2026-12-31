@@ -32,6 +32,25 @@ class ThermalPrinter {
     AppDatabase database, // ✅ Add database parameter
   ) async {
     try {
+      final pdf = await buildThermalDocument(sale, items, database, context: context);
+      if (!context.mounted) return;
+      await _directPrintPdf(context, pdf);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('خطأ في الطباعة: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  /// ✅ يبني ملف الفاتورة الحرارية (بنفس الشكل اللي بيتطبع) من غير ما يطبع
+  static Future<pw.Document> buildThermalDocument(
+    Sale sale,
+    List<SaleItem> items,
+    AppDatabase database, {
+    BuildContext? context,
+  }) async {
       // Load fonts with better error handling
       pw.Font ttf;
       pw.Font ttfBold;
@@ -44,7 +63,7 @@ class ThermalPrinter {
         ttfBold = pw.Font.ttf(fontBoldData);
       } catch (fontError) {
         // If fonts fail to load, use system fallback fonts
-        if (context.mounted) {
+        if (context != null && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('تحذير: فشل تحميل الخطوط العربية، سيتم استخدام الخط الافتراضي'),
@@ -103,6 +122,9 @@ class ThermalPrinter {
               
               // Order Info Section
               _buildOrderInfo(sale, dailyInvoiceNumber, ttf, ttfBold),
+
+              // ✅ باركود الفاتورة (نفس الباركود المخزّن مع الفاتورة)
+              _buildInvoiceBarcode(sale),
               
               pw.SizedBox(height: 1),
               pw.Divider(thickness: 0.5),
@@ -127,15 +149,7 @@ class ThermalPrinter {
         ),
       );
 
-      if (!context.mounted) return;
-      await _directPrintPdf(context, pdf);
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('خطأ في الطباعة: $e'), backgroundColor: Colors.red),
-        );
-      }
-    }
+      return pdf;
   }
 
   // ✅ Calculate dynamic page height based on content
@@ -157,6 +171,9 @@ class ThermalPrinter {
     
     // Order info
     heightMM += 15;  // Order number + date
+
+    // ✅ Invoice barcode
+    heightMM += 20;
     
     // Items (approximately 8mm per item)
     heightMM += itemCount * 8;
@@ -236,6 +253,23 @@ class ThermalPrinter {
             ),
           ),
       ],
+    );
+  }
+
+  /// ✅ باركود الفاتورة (Code128) — يُطبع على الفاتورة عشان تتسكان في المرتجعات
+  static pw.Widget _buildInvoiceBarcode(Sale sale) {
+    if (sale.barcode.trim().isEmpty) return pw.SizedBox();
+    return pw.Center(
+      child: pw.Container(
+        width: mmToPt(62),
+        height: mmToPt(15),
+        child: pw.BarcodeWidget(
+          data: sale.barcode,
+          barcode: pw.Barcode.code128(),
+          drawText: true,
+          textStyle: const pw.TextStyle(fontSize: 7),
+        ),
+      ),
     );
   }
 
