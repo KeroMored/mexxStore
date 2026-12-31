@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import '../../../../core/database/app_database.dart';
+import '../../../../core/utils/dialog_utils.dart';
 import '../../../../core/utils/transfer_receipt_printer.dart';
 import 'shops_screen.dart';
 
@@ -202,8 +203,9 @@ class _TransferScreenState extends State<TransferScreen> {
 
   Future<int?> _askQuantity(Item item) async {
     final controller = TextEditingController(text: '1');
-    final result = await showDialog<int>(
+    final result = await showOwnedDialog<int>(
       context: context,
+      controllers: [controller],
       builder: (ctx) => AlertDialog(
         title: Text(item.name),
         content: Column(
@@ -255,15 +257,15 @@ class _TransferScreenState extends State<TransferScreen> {
         ],
       ),
     );
-    controller.dispose();
     return result;
   }
 
   Future<void> _editQty(int index) async {
     final line = _lines[index];
     final controller = TextEditingController(text: line.qty.toString());
-    final qty = await showDialog<int>(
+    final qty = await showOwnedDialog<int>(
       context: context,
+      controllers: [controller],
       builder: (ctx) => AlertDialog(
         title: Text(line.name),
         content: TextField(
@@ -290,7 +292,6 @@ class _TransferScreenState extends State<TransferScreen> {
         ],
       ),
     );
-    controller.dispose();
     if (qty == null || qty <= 0) return;
     if (_isOut && qty > line.availableStock) {
       _showError('الكمية المتاحة في المخزن: ${line.availableStock}');

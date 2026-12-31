@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:intl/intl.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/utils/dialog_utils.dart';
 import '../../../../core/utils/label_printer.dart';
 
 /// ✅ سطر قابل للتعديل داخل الطلبية
@@ -314,8 +315,16 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
     final qtyController = TextEditingController(text: '1');
     final formKey = GlobalKey<FormState>();
 
-    final added = await showDialog<bool>(
+    final added = await showOwnedDialog<bool>(
       context: context,
+      controllers: [
+        nameController,
+        colorController,
+        sizeController,
+        sellController,
+        costController,
+        qtyController,
+      ],
       builder: (ctx) => AlertDialog(
         title: const Row(
           children: [
@@ -455,12 +464,6 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
       });
     }
 
-    nameController.dispose();
-    colorController.dispose();
-    sizeController.dispose();
-    sellController.dispose();
-    costController.dispose();
-    qtyController.dispose();
   }
 
   /// ✅ حفظ التعديلات: نفس الطلبية، بدون تكرار، والمخزون يتحرك بفرق الكمية فقط

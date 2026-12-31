@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:win32/win32.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/utils/dialog_utils.dart';
 import '../../../../core/utils/label_printer.dart';
 import 'new_purchase_order_screen.dart';
 import 'purchase_orders_screen.dart';
@@ -210,8 +211,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
   // ✅ طباعة باركود صنف بعدد قطع يختاره المستخدم
   Future<void> _printItemBarcodes(Item item) async {
     final controller = TextEditingController(text: '1');
-    final qty = await showDialog<int>(
+    final qty = await showOwnedDialog<int>(
       context: context,
+      controllers: [controller],
       builder: (ctx) => AlertDialog(
         title: Text('طباعة باركود: ${item.name}'),
         content: Column(
@@ -262,8 +264,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
         ],
       ),
     );
-    controller.dispose();
-
     if (qty == null || qty <= 0) return;
     if (!mounted) return;
 

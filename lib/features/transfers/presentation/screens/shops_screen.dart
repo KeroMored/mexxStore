@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:drift/drift.dart' as drift;
 import '../../../../core/database/app_database.dart';
+import '../../../../core/utils/dialog_utils.dart';
 
 /// ✅ إدارة المحلات: إضافة، تعديل الاسم، تعطيل/تفعيل
 /// لا يوجد حذف حتى لا نفقد حركات قديمة
@@ -44,8 +45,9 @@ class _ShopsScreenState extends State<ShopsScreen> {
 
   Future<void> _addOrRename({Shop? shop}) async {
     final controller = TextEditingController(text: shop?.name ?? '');
-    final name = await showDialog<String>(
+    final name = await showOwnedDialog<String>(
       context: context,
+      controllers: [controller],
       builder: (ctx) => AlertDialog(
         title: Text(shop == null ? 'إضافة محل' : 'تعديل اسم المحل'),
         content: TextField(
@@ -73,8 +75,6 @@ class _ShopsScreenState extends State<ShopsScreen> {
         ],
       ),
     );
-    controller.dispose();
-
     if (name == null || name.isEmpty) return;
 
     try {

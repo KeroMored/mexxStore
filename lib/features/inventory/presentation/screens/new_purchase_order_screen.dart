@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:intl/intl.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/utils/dialog_utils.dart';
 import '../../../../core/utils/label_printer.dart';
 
 /// ✅ سطر داخل طلبية جديدة (قبل الحفظ)
@@ -157,8 +158,9 @@ class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
 
   Future<int?> _askQuantity({required String title, String? subtitle, int initial = 1}) async {
     final controller = TextEditingController(text: initial.toString());
-    final result = await showDialog<int>(
+    final result = await showOwnedDialog<int>(
       context: context,
+      controllers: [controller],
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: Column(
@@ -207,7 +209,6 @@ class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
         ],
       ),
     );
-    controller.dispose();
     return result;
   }
 
@@ -231,10 +232,17 @@ class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
       // لو فشل تحميل القوائم نكمل بلا قوائم
     }
 
-    if (!mounted) return;
+    if (!mounted) {
+      nameController.dispose();
+      sellController.dispose();
+      costController.dispose();
+      qtyController.dispose();
+      return;
+    }
 
-    final created = await showDialog<bool>(
+    final created = await showOwnedDialog<bool>(
       context: context,
+      controllers: [nameController, sellController, costController, qtyController],
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           return AlertDialog(
@@ -343,7 +351,6 @@ class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
                                 labelText: 'سعر الشراء',
                                 border: OutlineInputBorder(),
                                 suffixText: 'ج.م',
-                                helperText: 'اختياري الآن',
                               ),
                             ),
                           ),
@@ -403,10 +410,6 @@ class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
       });
     }
 
-    nameController.dispose();
-    sellController.dispose();
-    costController.dispose();
-    qtyController.dispose();
   }
 
   void _removeLine(int index) {
