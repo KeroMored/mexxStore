@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/design/app_tokens.dart';
 import 'new_purchase_order_screen.dart';
 import 'purchase_order_detail_screen.dart';
 
@@ -198,11 +199,19 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                         supplier.isEmpty ? 'طلبية بدون مورد' : supplier,
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      subtitle: Text(
-                        '${DateFormat('yyyy-MM-dd HH:mm', 'ar').format(order.date)}'
-                        ' • ${summary?.lines ?? 0} صنف'
-                        ' • ${summary?.qty ?? 0} قطعة',
-                        style: const TextStyle(fontSize: 12),
+                      subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _metaChip(Icons.inventory_2_outlined, _itemsLabel(summary?.lines ?? 0)),
+                            _metaChip(Icons.widgets_outlined, _qtyLabel(summary?.qty ?? 0)),
+                            _metaChip(Icons.event_outlined, DateFormat('d MMMM yyyy', 'ar').format(order.date)),
+                            _metaChip(Icons.schedule, DateFormat('h:mm a', 'ar').format(order.date)),
+                          ],
+                        ),
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -220,6 +229,50 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                   );
                 },
               ),
+      ),
+    );
+  }
+
+  /// ✅ «3 أصناف» / «صنفان» / «صنف واحد» - الرقم دايماً جنب كلمته
+  String _itemsLabel(int count) {
+    if (count == 1) return 'صنف واحد';
+    if (count == 2) return 'صنفان';
+    if (count >= 3 && count <= 10) return '$count أصناف';
+    return '$count صنف';
+  }
+
+  /// ✅ «5 قطع» / «قطعتان» / «قطعة واحدة»
+  String _qtyLabel(int count) {
+    if (count == 1) return 'قطعة واحدة';
+    if (count == 2) return 'قطعتان';
+    if (count >= 3 && count <= 10) return '$count قطع';
+    return '$count قطعة';
+  }
+
+  /// ✅ وحدة صغيرة منفصلة: أيقونة + نص عربي في برواز خفيف
+  Widget _metaChip(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppPalette.surfaceSoft,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppPalette.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: AppPalette.muted),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: AppPalette.inkSoft,
+              height: 1.25,
+            ),
+          ),
+        ],
       ),
     );
   }

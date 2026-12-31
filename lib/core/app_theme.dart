@@ -115,7 +115,7 @@ class AppTheme {
           disabledForegroundColor: AppPalette.muted,
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.md),
           shape: const RoundedRectangleBorder(borderRadius: AppRadius.smAll),
-          textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(fontFamily: fontFamily, fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.2),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -124,7 +124,7 @@ class AppTheme {
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.md),
           shape: const RoundedRectangleBorder(borderRadius: AppRadius.smAll),
           side: const BorderSide(color: AppPalette.borderStrong),
-          textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(fontFamily: fontFamily, fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.2),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -132,7 +132,7 @@ class AppTheme {
           foregroundColor: AppPalette.brand,
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
           shape: const RoundedRectangleBorder(borderRadius: AppRadius.smAll),
-          textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(fontFamily: fontFamily, fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.2),
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
