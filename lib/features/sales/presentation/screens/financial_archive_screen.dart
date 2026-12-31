@@ -157,40 +157,45 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
                       return ListView(
                         padding: const EdgeInsets.all(16),
                         children: [
-                          // Summary Cards
-                          _buildSummaryGrid([
-                            _buildSummaryCard(
-                              'الإيرادات',
-                              revenue,
-                              AppPalette.success,
-                              Icons.attach_money,
-                            ),
-                            _buildSummaryCard(
-                              'المصروفات',
-                              totalExpenses,
-                              AppPalette.danger,
-                              Icons.money_off,
-                            ),
-                            _buildSummaryCard(
-                              'المشتريات',
-                              totalPurchases,
-                              AppPalette.warning,
-                              Icons.shopping_cart,
-                            ),
-                            _buildSummaryCard(
-                              'صافي الربح',
-                              netProfit,
-                              netProfit >= 0 ? AppPalette.brand : AppPalette.danger,
-                              Icons.account_balance_wallet,
-                            ),
-                            // ✅ NEW: Actual Profit Card
-                            _buildSummaryCard(
-                              'المكسب الفعلي',
-                              actualProfit,
-                              actualProfit >= 0 ? AppPalette.success : AppPalette.danger,
-                              Icons.trending_up,
-                            ),
-                          ]),
+                          // Summary Cards — عمودين: يمين المصروفات والمشتريات، شمال الإيرادات والمكسب الفعلي وصافي الربح
+                          _buildSummaryColumns(
+                            right: [
+                              _buildSummaryCard(
+                                'المصروفات',
+                                totalExpenses,
+                                AppPalette.danger,
+                                Icons.money_off,
+                              ),
+                              _buildSummaryCard(
+                                'المشتريات',
+                                totalPurchases,
+                                AppPalette.warning,
+                                Icons.shopping_cart,
+                              ),
+                            ],
+                            left: [
+                              _buildSummaryCard(
+                                'الإيرادات',
+                                revenue,
+                                AppPalette.success,
+                                Icons.attach_money,
+                              ),
+                              _buildSummaryCard(
+                                'المكسب الفعلي',
+                                actualProfit,
+                                actualProfit >= 0 ? AppPalette.success : AppPalette.danger,
+                                Icons.trending_up,
+                                note: '(سعر البيع − سعر الشراء) × الكمية، لكل صنف اتباع',
+                              ),
+                              _buildSummaryCard(
+                                'صافي الربح',
+                                netProfit,
+                                netProfit >= 0 ? AppPalette.brand : AppPalette.danger,
+                                Icons.account_balance_wallet,
+                                note: 'الإيرادات − (المصروفات + المشتريات)',
+                              ),
+                            ],
+                          ),
 
                           const SizedBox(height: AppSpace.xl),
                           const Divider(),
@@ -334,36 +339,41 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
               return ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  _buildSummaryGrid([
-                    _buildSummaryCard('إجمالي الإيرادات', revenue, AppPalette.success, Icons.attach_money),
-                    _buildSummaryCard(
-                      'إجمالي المصروفات',
-                      expenses,
-                      AppPalette.danger,
-                      Icons.money_off,
-                      onTap: () => _showExpensesDetails(expensesList), // ✅ Add onTap
-                    ),
-                    _buildSummaryCard(
-                      'إجمالي المشتريات',
-                      purchases,
-                      AppPalette.warning,
-                      Icons.shopping_cart,
-                      onTap: () => _showPurchasesDetails(purchasesList), // ✅ Add onTap
-                    ),
-                    _buildSummaryCard(
-                      'صافي الربح',
-                      netProfit,
-                      netProfit >= 0 ? AppPalette.brand : AppPalette.danger,
-                      Icons.account_balance_wallet,
-                    ),
-                    // ✅ NEW: Monthly Actual Profit
-                    _buildSummaryCard(
-                      'المكسب الفعلي',
-                      actualProfit,
-                      actualProfit >= 0 ? AppPalette.success : AppPalette.danger,
-                      Icons.trending_up,
-                    ),
-                  ]),
+                  _buildSummaryColumns(
+                    right: [
+                      _buildSummaryCard(
+                        'إجمالي المصروفات',
+                        expenses,
+                        AppPalette.danger,
+                        Icons.money_off,
+                        onTap: () => _showExpensesDetails(expensesList), // ✅ Add onTap
+                      ),
+                      _buildSummaryCard(
+                        'إجمالي المشتريات',
+                        purchases,
+                        AppPalette.warning,
+                        Icons.shopping_cart,
+                        onTap: () => _showPurchasesDetails(purchasesList), // ✅ Add onTap
+                      ),
+                    ],
+                    left: [
+                      _buildSummaryCard('إجمالي الإيرادات', revenue, AppPalette.success, Icons.attach_money),
+                      _buildSummaryCard(
+                        'المكسب الفعلي',
+                        actualProfit,
+                        actualProfit >= 0 ? AppPalette.success : AppPalette.danger,
+                        Icons.trending_up,
+                        note: '(سعر البيع − سعر الشراء) × الكمية، لكل صنف اتباع',
+                      ),
+                      _buildSummaryCard(
+                        'صافي الربح',
+                        netProfit,
+                        netProfit >= 0 ? AppPalette.brand : AppPalette.danger,
+                        Icons.account_balance_wallet,
+                        note: 'الإيرادات − (المصروفات + المشتريات)',
+                      ),
+                    ],
+                  ),
 
                   const SizedBox(height: AppSpace.xl),
                   const Divider(),
@@ -470,7 +480,8 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
   }
 
   /// ✅ بطاقة ملخص هادئة: أيقونة ملوّنة + وصف + رقم.
-  Widget _buildSummaryCard(String title, double amount, Color color, IconData icon, {VoidCallback? onTap}) {
+  Widget _buildSummaryCard(String title, double amount, Color color, IconData icon,
+      {VoidCallback? onTap, String? note}) {
     final content = Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.md),
       decoration: BoxDecoration(
@@ -508,6 +519,16 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: color),
                 ),
+                // ✅ سطر صغير يشرح إزاي الرقم بيتحسب (نفس معادلة الكود)
+                if (note != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    note,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10, height: 1.25, color: AppPalette.muted),
+                  ),
+                ],
               ],
             ),
           ),
@@ -532,17 +553,34 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
   }
 
   /// ✅ شبكة بطاقات الملخص: عمودان على العرض العادي.
-  Widget _buildSummaryGrid(List<Widget> cards) {
+  /// ✅ كروت الإحصائيات في عمودين ثابتين:
+  /// يمين = المصروفات والمشتريات، شمال = الإيرادات والمكسب الفعلي وصافي الربح.
+  /// (الـRow في RTL بيبدأ من اليمين، فأول عمود هو اليمين)
+  Widget _buildSummaryColumns({required List<Widget> right, required List<Widget> left}) {
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = AppSpace.md;
         final twoColumns = constraints.maxWidth >= 520;
-        final width = twoColumns ? (constraints.maxWidth - gap) / 2 : constraints.maxWidth;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
+
+        Widget column(List<Widget> cards) => Column(
+              children: [
+                for (var i = 0; i < cards.length; i++) ...[
+                  if (i > 0) const SizedBox(height: gap),
+                  cards[i],
+                ],
+              ],
+            );
+
+        if (!twoColumns) {
+          return column([...right, ...left]);
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final card in cards) SizedBox(width: width, child: card),
+            Expanded(child: column(right)),
+            const SizedBox(width: gap),
+            Expanded(child: column(left)),
           ],
         );
       },
@@ -638,223 +676,173 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header
-              Card(
-                color: Colors.amber.shade100,
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    children: [
-                      const Icon(Icons.savings, size: 64, color: Colors.amber),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'الحصالة',
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'إجمالي تراكمي من بداية العمل',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Colors.grey.shade700,
-                        ),
-                      ),
-                    ],
-                  ),
+              // ===== الهيدر (مضغوط) =====
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: AppRadius.mdAll,
+                  border: Border.all(color: Colors.amber.shade200),
                 ),
-              ),
-              
-              const SizedBox(height: 24),
-              
-              // Net Profit - BIG Card
-              Card(
-                elevation: 8,
-                child: Container(
-                  padding: const EdgeInsets.all(32),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    gradient: LinearGradient(
-                      colors: netProfit >= 0 
-                          ? [Colors.green.shade400, Colors.green.shade700]
-                          : [Colors.red.shade400, Colors.red.shade700],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: Colors.amber.shade100,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(Icons.savings, size: 18, color: Colors.amber),
                     ),
-                  ),
-                  child: Column(
-                    children: [
-                      const Text(
-                        'صافي الربح الإجمالي',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        '${netProfit.toStringAsFixed(2)} ج.م',
-                        style: const TextStyle(
-                          fontSize: 42,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        netProfit >= 0 ? '🎉 ممتاز!' : '⚠️ انتبه',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              
-              const SizedBox(height: 24),
-              
-              // Revenue Card
-              _buildPiggyBankCard(
-                'إجمالي الإيرادات',
-                revenue,
-                Colors.green,
-                Icons.trending_up,
-                '💰 كل المبيعات من بداية المحل',
-              ),
-              
-              const SizedBox(height: 16),
-              
-              // Expenses Card
-              _buildPiggyBankCard(
-                'إجمالي المصروفات',
-                expenses,
-                Colors.orange,
-                Icons.money_off,
-                '📝 كل المصاريف العامة',
-              ),
-              
-              const SizedBox(height: 16),
-              
-              // Purchases Card
-              _buildPiggyBankCard(
-                'إجمالي الشراء',
-                purchases,
-                Colors.purple,
-                Icons.shopping_cart,
-                '🛒 كل مشتريات البضاعة',
-              ),
-              
-              const SizedBox(height: 16),
-              
-              // ✅ NEW: Actual Profit Card
-              _buildPiggyBankCard(
-                'المكسب الفعلي الإجمالي',
-                actualProfit,
-                Colors.teal,
-                Icons.show_chart,
-                '💎 الربح الحقيقي من فرق البيع والشراء',
-              ),
-              
-              const SizedBox(height: 16),
-              
-              // ✅ Inventory Value Cards (two cards)
-              _buildPiggyBankCard(
-                'قيمة المخزون بسعر البيع',
-                inventoryValue,
-                AppPalette.brand,
-                Icons.sell,
-                '📦 $totalItems منتج • $totalQuantity قطعة',
-              ),
-              
-              const SizedBox(height: 12),
-              
-              _buildPiggyBankCard(
-                'قيمة المخزون بسعر الشراء',
-                inventoryPurchaseValue,
-                Colors.green,
-                Icons.shopping_cart,
-                '💰 قيمة رأس المال في المخزون',
-              ),
-              
-              const SizedBox(height: 24),
-              
-              // Formula Card
-              Card(
-                color: AppPalette.brandTint,
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    children: [
-                      const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.calculate, color: AppPalette.brand),
-                          SizedBox(width: 8),
+                          const Text(
+                            'الحصالة',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppPalette.ink),
+                          ),
                           Text(
-                            'المعادلة',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: AppPalette.brand,
-                            ),
+                            'إجمالي تراكمي من بداية العمل',
+                            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'الربح = الإيرادات - المصروفات - الشراء',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Colors.grey.shade700,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '${netProfit.toStringAsFixed(2)} = ${revenue.toStringAsFixed(2)} - ${expenses.toStringAsFixed(2)} - ${purchases.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: AppPalette.brand,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-              
-              const SizedBox(height: 16),
-              
-              // Info Card
-              Card(
-                color: Colors.grey.shade100,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.info_outline, color: Colors.grey),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'هذه الحصالة تراكمية من أول يوم فتحت فيه المحل وتستمر في التحديث يومياً',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey.shade700,
-                          ),
-                        ),
-                      ),
-                    ],
+
+              const SizedBox(height: AppSpace.md),
+
+              // ===== صافي الربح الإجمالي (أهم رقم، لكن مضغوط) =====
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  borderRadius: AppRadius.mdAll,
+                  gradient: LinearGradient(
+                    colors: netProfit >= 0
+                        ? [Colors.green.shade400, Colors.green.shade700]
+                        : [Colors.red.shade400, Colors.red.shade700],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
                 ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'صافي الربح الإجمالي',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white70),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${netProfit.toStringAsFixed(2)} ج.م',
+                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      netProfit >= 0 ? '🎉 ممتاز!' : '⚠️ انتبه',
+                      style: const TextStyle(fontSize: 12, color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: AppSpace.md),
+
+              // ===== الكروت في عمودين =====
+              _buildTileGrid([
+                _buildPiggyBankCard('إجمالي الإيرادات', revenue, Colors.green, Icons.trending_up,
+                    'كل المبيعات من بداية المحل'),
+                _buildPiggyBankCard('إجمالي المصروفات', expenses, Colors.orange, Icons.money_off,
+                    'كل المصاريف العامة'),
+                _buildPiggyBankCard('إجمالي الشراء', purchases, Colors.purple, Icons.shopping_cart,
+                    'كل مشتريات البضاعة'),
+                _buildPiggyBankCard('المكسب الفعلي الإجمالي', actualProfit, Colors.teal, Icons.show_chart,
+                    'فرق البيع والشراء لكل صنف اتباع'),
+                _buildPiggyBankCard('قيمة المخزون بسعر البيع', inventoryValue, AppPalette.brand, Icons.sell,
+                    '$totalItems منتج • $totalQuantity قطعة'),
+                _buildPiggyBankCard('قيمة المخزون بسعر الشراء', inventoryPurchaseValue, Colors.green,
+                    Icons.inventory_2_outlined, 'رأس المال في المخزون'),
+              ]),
+
+              const SizedBox(height: AppSpace.md),
+
+              // ===== المعادلة (مضغوطة) =====
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppPalette.brandTint,
+                  borderRadius: AppRadius.mdAll,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.calculate, size: 14, color: AppPalette.brand),
+                        SizedBox(width: 6),
+                        Text(
+                          'المعادلة',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppPalette.brand),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'الربح = الإيرادات − المصروفات − الشراء',
+                      style: TextStyle(fontSize: 11.5, color: Colors.grey.shade800),
+                    ),
+                    Text(
+                      '${netProfit.toStringAsFixed(2)} = ${revenue.toStringAsFixed(2)} − ${expenses.toStringAsFixed(2)} − ${purchases.toStringAsFixed(2)}',
+                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppPalette.brand),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: AppSpace.sm),
+
+              Row(
+                children: [
+                  const Icon(Icons.info_outline, size: 14, color: AppPalette.muted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'هذه الحصالة تراكمية من أول يوم فتحت فيه المحل وتستمر في التحديث يومياً',
+                      style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
+        );
+      },
+    );
+  }
+
+  /// ✅ شبكة كروت بعمودين (أو عمود واحد في النوافذ الضيقة)
+  Widget _buildTileGrid(List<Widget> tiles) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = AppSpace.md;
+        final twoColumns = constraints.maxWidth >= 520;
+        final width = twoColumns ? (constraints.maxWidth - gap) / 2 : constraints.maxWidth;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final tile in tiles) SizedBox(width: width, child: tile),
+          ],
         );
       },
     );
@@ -867,63 +855,53 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
     IconData icon,
     String description,
   ) {
-    return Card(
-      elevation: 3,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withOpacity(0.3), width: 2),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: color.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(icon, color: color, size: 28),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppPalette.surface,
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: AppPalette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(7),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        description,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              '${amount.toStringAsFixed(2)} ج.م',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.bold,
-                color: color,
+                child: Icon(icon, color: color, size: 15),
               ),
-            ),
-          ],
-        ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppPalette.muted),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${amount.toStringAsFixed(2)} ج.م',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: color),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            description,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 10.5, color: AppPalette.muted),
+          ),
+        ],
       ),
     );
   }
