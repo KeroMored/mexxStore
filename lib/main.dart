@@ -126,6 +126,12 @@ class _ManagementAppState extends State<ManagementApp> {
       title: 'MeXX',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      // ✅ التطبيق عربي بالكامل: الاتجاه RTL مهما كانت لغة الجهاز
+      //    (من غير flutter_localizations، عشان مايتطلبش ترقية intl في المشروع)
+      builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child!,
+      ),
       routes: {
         '/login': (context) => LoginScreen(
               database: widget.database,
