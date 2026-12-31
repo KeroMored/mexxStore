@@ -12,10 +12,14 @@ class PosScreen extends StatefulWidget {
   final AppDatabase database;
   final User currentUser;
 
+  /// ✅ هل نقطة البيع هي الشاشة الظاهرة دلوقتي؟ (الشاشات في IndexedStack فبتفضل عايشة)
+  final bool isActive;
+
   const PosScreen({
     Key? key,
     required this.database,
     required this.currentUser,
+    this.isActive = true,
   }) : super(key: key);
 
   @override
@@ -47,6 +51,20 @@ class _PosScreenState extends State<PosScreen> {
   }
 
   @override
+  void didUpdateWidget(PosScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // ✅ رجعنا لنقطة البيع من شاشة تانية: الفوكس يرجع على مربع الاسكان فورًا
+    if (!oldWidget.isActive && widget.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        // ما بنسرقش الفوكس لو في دايلوج/شاشة مفتوحة فوقنا
+        if (ModalRoute.of(context)?.isCurrent != true) return;
+        _searchFocusNode.requestFocus();
+      });
+    }
+  }
+
+  @override
   void dispose() {
     // ✅ وقف إرجاع الفوكس بمجرد الخروج من الشاشة (مافيش loop بعد الخروج)
     FocusManager.instance.removeListener(_handleGlobalFocusChange);
@@ -63,6 +81,8 @@ class _PosScreenState extends State<PosScreen> {
   void _handleGlobalFocusChange() {
     _focusRestoreTimer?.cancel();
     if (!mounted) return;
+    // ✅ الشاشة مش ظاهرة؟ ما نرجّعش الفوكس لنفسنا
+    if (!widget.isActive) return;
     if (_searchFocusNode.hasFocus) return;
     if (_isTypingInAnotherField) return;
 

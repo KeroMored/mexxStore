@@ -54,7 +54,12 @@ class _MainAppState extends State<MainApp> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      PosScreen(database: widget.database, currentUser: widget.currentUser),
+      PosScreen(
+        database: widget.database,
+        currentUser: widget.currentUser,
+        // ✅ الفوكس بيرجع لمربع الاسكان أول ما نقطة البيع تبقى هي الشاشة الظاهرة
+        isActive: _index == 0,
+      ),
       InventoryScreen(database: widget.database, currentUser: widget.currentUser),
       FinancialArchiveScreen(database: widget.database, currentUser: widget.currentUser),
       ReturnsScreen(database: widget.database, currentUser: widget.currentUser),
