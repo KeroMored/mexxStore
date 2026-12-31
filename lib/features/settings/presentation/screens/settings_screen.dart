@@ -249,34 +249,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (confirm != true) return;
 
-    // ✅ نسخة احتياطية إجبارية قبل الحذف: بتتعمل دايماً، ولو فشلت الحذف مايتمش
-    final navigator = Navigator.of(context, rootNavigator: true);
-    final progress = showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          content: Row(
-            children: [
-              const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
-              ),
-              const SizedBox(width: 16),
-              const Expanded(
-                child: Text('بيتم عمل نسخة احتياطية قبل الحذف...'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
+    // ✅ نسخة احتياطية إجبارية **في السر** قبل الحذف:
+    //    من غير ديالوج ومن غير أي رسالة. لو فشلت بس، الحذف يتوقف ويظهر خطأ.
     final backup = await widget.backupService.createBackup(prefix: 'pre_wipe');
-    if (navigator.canPop()) navigator.pop();
-    await progress;
 
     if (!mounted) return;
 
@@ -288,9 +263,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await widget.database.deleteEverything();
       if (!mounted) return;
-      _showSuccess(
-        'تم حذف جميع البيانات بنجاح. النسخة اللي قبل الحذف محفوظة في «النسخ الاحتياطية» باسم pre_wipe',
-      );
+      _showSuccess('تم حذف جميع البيانات بنجاح - التطبيق الآن على الأبيض');
     } catch (e) {
       if (!mounted) return;
       _showError('فشلت العملية: $e');
