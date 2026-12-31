@@ -1171,61 +1171,84 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
             Text('المبيعات (${sales.length})'),
           ],
         ),
-        content: SizedBox(
-          width: double.maxFinite,
-          height: 400,
-          child: sales.isEmpty
-              ? const Center(child: Text('لا توجد مبيعات'))
-              : ListView.builder(
-                  itemCount: sales.length,
-                  itemBuilder: (context, index) {
-                    final sale = sales[index];
-                    return Card(
-                      margin: const EdgeInsets.symmetric(vertical: 4),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: Colors.green.shade100,
-                          child: Text(
-                            '#${sale.id}',
-                            style: const TextStyle(
-                              color: Colors.green,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
+        // ✅ عرض محدود بدل ما الجدول يتمدد على الشاشة كلها
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620, maxHeight: 400),
+          child: SizedBox(
+            width: double.maxFinite,
+            child: sales.isEmpty
+                ? const Center(child: Text('لا توجد مبيعات'))
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: sales.length,
+                    itemBuilder: (context, index) {
+                      final sale = sales[index];
+                      return Card(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => _showSaleItemsDetails(sale),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 17,
+                                  backgroundColor: Colors.green.shade100,
+                                  child: Text(
+                                    '#${sale.id}',
+                                    style: const TextStyle(
+                                      color: Colors.green,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'فاتورة #${sale.id}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                                      ),
+                                      Text(
+                                        [
+                                          'الوقت: ${DateFormat('HH:mm').format(sale.date)}',
+                                          if (sale.customerName != null) 'العميل: ${sale.customerName}',
+                                        ].join('  •  '),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 11.5, color: Colors.grey[600]),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                SizedBox(
+                                  width: 104,
+                                  child: Text(
+                                    '${sale.total.toStringAsFixed(2)} ج.م',
+                                    textAlign: TextAlign.end,
+                                    style: const TextStyle(
+                                      color: Colors.green,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ),
+                                const Icon(Icons.chevron_right, size: 18),
+                              ],
                             ),
                           ),
                         ),
-                        title: Text(
-                          'فاتورة #${sale.id}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('الوقت: ${DateFormat('HH:mm').format(sale.date)}'),
-                            if (sale.customerName != null)
-                              Text('العميل: ${sale.customerName}'),
-                          ],
-                        ),
-                        trailing: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              '${sale.total.toStringAsFixed(2)} ج.م',
-                              style: const TextStyle(
-                                color: Colors.green,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                            const Icon(Icons.chevron_right, size: 20),
-                          ],
-                        ),
-                        onTap: () => _showSaleItemsDetails(sale),
-                      ),
-                    );
-                  },
-                ),
+                      );
+                    },
+                  ),
+          ),
         ),
         actions: [
           TextButton(
@@ -1253,10 +1276,13 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
             Expanded(child: Text('تفاصيل فاتورة #${sale.id}')),
           ],
         ),
-        content: SizedBox(
+        // ✅ عرض محدود بدل ما الجدول يتمدد على الشاشة كلها
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620, maxHeight: 560),
+          child: SizedBox(
           width: double.maxFinite,
-          height: 500,
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // معلومات الفاتورة
@@ -1292,48 +1318,68 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
               const Divider(),
               
               // قائمة المنتجات
-              Expanded(
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 300),
                 child: ListView.builder(
+                  shrinkWrap: true,
                   itemCount: saleItems.length,
                   itemBuilder: (context, index) {
                     final item = saleItems[index];
+                    // ✅ سطر مضغوط: الاسم والكود، وجنبه خلية واحدة فيها الكمية × السعر، ثم الإجمالي
                     return Card(
                       child: Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        child: Row(
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
+                            Flexible(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
                                     item.itemName,
-                                    style: const TextStyle(fontWeight: FontWeight.bold),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                   ),
-                                ),
-                                Text(
-                                  '${item.lineTotal.toStringAsFixed(2)} ج.م',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.green,
+                                  Text(
+                                    'الكود: ${item.itemCode}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 11, color: Colors.grey[600]),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                            const SizedBox(height: 4),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'الكود: ${item.itemCode}',
-                                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                            const SizedBox(width: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: AppPalette.canvas,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: AppPalette.border),
+                              ),
+                              child: Text(
+                                '${item.qty} × ${item.price.toStringAsFixed(2)}',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppPalette.inkSoft,
                                 ),
-                                Text(
-                                  'الكمية: ${item.qty} × ${item.price.toStringAsFixed(2)} ج.م',
-                                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              width: 96,
+                              child: Text(
+                                '${item.lineTotal.toStringAsFixed(2)} ج.م',
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.green,
+                                  fontSize: 13.5,
                                 ),
-                              ],
+                              ),
                             ),
                           ],
                         ),
@@ -1390,6 +1436,7 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
               ),
             ],
           ),
+        ),
         ),
         actions: [
           TextButton(
