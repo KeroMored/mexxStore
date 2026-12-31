@@ -120,6 +120,9 @@ class ThermalPrinter {
               
               pw.Divider(thickness: 0.5),
               
+              // ✅ باركود الفاتورة (في النص، فوق رقم الفاتورة والتاريخ)
+              _buildInvoiceBarcode(sale),
+
               // Order Info Section
               _buildOrderInfo(sale, dailyInvoiceNumber, ttf, ttfBold),
               
@@ -253,42 +256,35 @@ class ThermalPrinter {
   /// ✅ باركود الفاتورة (Code128) — يُطبع على الفاتورة عشان تتسكان في المرتجعات
   static pw.Widget _buildInvoiceBarcode(Sale sale) {
     if (sale.barcode.trim().isEmpty) return pw.SizedBox();
-    return pw.Container(
-      width: mmToPt(36),
-      height: mmToPt(10),
-      child: pw.BarcodeWidget(
-        data: sale.barcode,
-        barcode: pw.Barcode.code128(),
-        drawText: true,
-        textStyle: const pw.TextStyle(fontSize: 6),
+    return pw.Center(
+      child: pw.Container(
+        width: mmToPt(58),
+        height: mmToPt(13),
+        child: pw.BarcodeWidget(
+          data: sale.barcode,
+          barcode: pw.Barcode.code128(),
+          drawText: true,
+          textStyle: const pw.TextStyle(fontSize: 7),
+        ),
       ),
     );
   }
 
   static pw.Widget _buildOrderInfo(Sale sale, int dailyInvoiceNumber, pw.Font ttf, pw.Font ttfBold) {
-    return pw.Row(
+    return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
-      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
       children: [
-        pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            // Order number - fontSize: 9, font: bold (✅ use daily number)
-            pw.Text(
-              'رقم: $dailyInvoiceNumber',
-              style: pw.TextStyle(font: ttfBold, fontSize: 9, fontWeight: pw.FontWeight.bold),
-            ),
-
-            // Date - fontSize: 9, font: regular
-            pw.Text(
-              'التاريخ: ${DateFormat('yyyy-MM-dd HH:mm').format(sale.createdAt)}',
-              style: pw.TextStyle(font: ttf, fontSize: 9),
-            ),
-          ],
+        // Order number - fontSize: 9, font: bold (✅ use daily number)
+        pw.Text(
+          'رقم: $dailyInvoiceNumber',
+          style: pw.TextStyle(font: ttfBold, fontSize: 9, fontWeight: pw.FontWeight.bold),
         ),
 
-        // ✅ باركود الفاتورة (نفس الباركود المخزّن معها) على شمال منطقة المعلومات
-        _buildInvoiceBarcode(sale),
+        // Date - fontSize: 9, font: regular
+        pw.Text(
+          'التاريخ: ${DateFormat('yyyy-MM-dd HH:mm').format(sale.createdAt)}',
+          style: pw.TextStyle(font: ttf, fontSize: 9),
+        ),
       ],
     );
   }
