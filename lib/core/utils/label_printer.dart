@@ -61,6 +61,19 @@ class LabelPrinter {
       return;
     }
 
+    final pdf = await buildLabelsDocument(labels, storeName: storeName);
+
+    await Printing.layoutPdf(
+      onLayout: (format) async => pdf.save(),
+      name: 'barcodes_${DateTime.now().millisecondsSinceEpoch}.pdf',
+    );
+  }
+
+  /// ✅ يبني ملف الملصقات نفسه (بدون طباعة) — مستخدم في الطباعة وفي الاختبارات
+  static Future<pw.Document> buildLabelsDocument(
+    List<LabelData> labels, {
+    String? storeName,
+  }) async {
     // اسم المتجر من الإعدادات (بدل الاسم الثابت القديم)
     var name = storeName;
     if (name == null || name.trim().isEmpty) {
@@ -114,10 +127,7 @@ class LabelPrinter {
       );
     }
 
-    await Printing.layoutPdf(
-      onLayout: (format) async => pdf.save(),
-      name: 'barcodes_${DateTime.now().millisecondsSinceEpoch}.pdf',
-    );
+    return pdf;
   }
 
   /// ✅ نفس الملصق مكرراً بعدد القطع
@@ -132,63 +142,99 @@ class LabelPrinter {
     pw.Font baseFont,
     pw.Font boldFont,
   ) {
-    final title = data.variant == null || data.variant!.trim().isEmpty
-        ? data.name
-        : '${data.name} - ${data.variant}';
-    final shortTitle = title.length > 26 ? '${title.substring(0, 26)}...' : title;
+    // ✅ الترتيب من فوق لتحت: اسم الصنف + اللون/المقاس → الباركود في النص
+    //    → اسم المحل → كود الصنف كنص واضح تحت
+    final name = data.name.trim().isEmpty ? data.code : data.name.trim();
+    final shortName = name.length > 30 ? '${name.substring(0, 30)}…' : name;
+
+    final variant = (data.variant ?? '').trim();
+    final price = (data.price != null && data.price! > 0)
+        ? '${data.price!.toStringAsFixed(0)} ج.م'
+        : '';
+    final detail = [variant, price].where((part) => part.isNotEmpty).join('  •  ');
 
     return pw.Container(
       width: 130,
       height: 70,
-      padding: const pw.EdgeInsets.all(4),
       decoration: pw.BoxDecoration(
         border: pw.Border.all(color: PdfColors.grey400, width: 0.5),
         borderRadius: pw.BorderRadius.circular(2),
       ),
-      child: pw.Column(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+      // ✅ مواضع ثابتة بدل Column، عشان كل سطر ياخد مكانه بالظبط
+      child: pw.Stack(
         children: [
-          pw.Text(
-            shortTitle,
-            style: pw.TextStyle(
-              fontSize: 7,
-              fontWeight: pw.FontWeight.bold,
-              font: boldFont,
-            ),
-            textAlign: pw.TextAlign.center,
-            textDirection: pw.TextDirection.rtl,
-            maxLines: 1,
-          ),
-          pw.Container(
-            height: 28,
-            child: pw.BarcodeWidget(
-              data: data.code,
-              barcode: pw.Barcode.code128(),
-              drawText: false,
-            ),
-          ),
-          if (storeLabel.isNotEmpty)
-            pw.Text(
-              storeLabel,
-              style: pw.TextStyle(fontSize: 6, font: baseFont),
+          pw.Positioned(
+            top: 2,
+            left: 4,
+            right: 4,
+            child: pw.Text(
+              shortName,
+              style: pw.TextStyle(
+                fontSize: 8,
+                fontWeight: pw.FontWeight.bold,
+                font: boldFont,
+              ),
               textAlign: pw.TextAlign.center,
               textDirection: pw.TextDirection.rtl,
               maxLines: 1,
             ),
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(data.code, style: pw.TextStyle(fontSize: 6, font: baseFont)),
-              if (data.price != null && data.price! > 0)
-                pw.Text(
-                  '${data.price!.toStringAsFixed(0)} ج.م',
-                  style: pw.TextStyle(
-                    fontSize: 7,
-                    fontWeight: pw.FontWeight.bold,
-                    font: boldFont,
-                  ),
-                ),
-            ],
+          ),
+          if (detail.isNotEmpty)
+            pw.Positioned(
+              top: 12.5,
+              left: 4,
+              right: 4,
+              child: pw.Text(
+                detail,
+                style: pw.TextStyle(fontSize: 6.8, font: baseFont),
+                textAlign: pw.TextAlign.center,
+                textDirection: pw.TextDirection.rtl,
+                maxLines: 1,
+              ),
+            ),
+          pw.Positioned(
+            top: 25,
+            left: 5,
+            right: 5,
+            child: pw.Container(
+              height: 20,
+              child: pw.BarcodeWidget(
+                data: data.code,
+                barcode: pw.Barcode.code128(),
+                drawText: false,
+              ),
+            ),
+          ),
+          if (storeLabel.isNotEmpty)
+            pw.Positioned(
+              top: 47.5,
+              left: 4,
+              right: 4,
+              child: pw.Text(
+                storeLabel,
+                style: pw.TextStyle(fontSize: 6.2, font: baseFont),
+                textAlign: pw.TextAlign.center,
+                textDirection: pw.TextDirection.rtl,
+                maxLines: 1,
+              ),
+            ),
+          // ✅ كود الصنف كنص واضح تحت، عشان لو الباركود اتلف يتكتب بالإيد
+          pw.Positioned(
+            top: 56,
+            left: 4,
+            right: 4,
+            child: pw.Text(
+              data.code,
+              style: pw.TextStyle(
+                fontSize: 8.5,
+                fontWeight: pw.FontWeight.bold,
+                font: baseFont,
+                letterSpacing: 1,
+              ),
+              textAlign: pw.TextAlign.center,
+              textDirection: pw.TextDirection.ltr,
+              maxLines: 1,
+            ),
           ),
         ],
       ),
