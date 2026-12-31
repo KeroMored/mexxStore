@@ -145,13 +145,13 @@ class _TransfersHomeScreenState extends State<TransfersHomeScreen> {
             ),
           ),
           const SizedBox(width: AppSpace.sm),
-          ElevatedButton.icon(
+          OutlinedButton.icon(
             onPressed: () => _openTransfer('in'),
             icon: const Icon(Icons.south_west, size: 18),
             label: const Text('تحويل وارد'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppPalette.success,
-              foregroundColor: Colors.white,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppPalette.success,
+              side: const BorderSide(color: AppPalette.success),
             ),
           ),
           const SizedBox(width: AppSpace.xl),
@@ -196,7 +196,7 @@ class _TransfersHomeScreenState extends State<TransfersHomeScreen> {
                               'الفرق (شراء)',
                               difference,
                               (totals?.outSelling ?? 0) - (totals?.inSelling ?? 0),
-                              difference >= 0 ? Colors.blue : Colors.red,
+                              difference >= 0 ? AppPalette.brand : Colors.red,
                               Icons.compare_arrows,
                             ),
                             const SizedBox(width: 10),

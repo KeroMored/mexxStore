@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/app_tokens.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:intl/intl.dart';
@@ -582,7 +583,7 @@ class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
           // ===== بيانات الطلبية =====
           Container(
             padding: const EdgeInsets.all(12),
-            color: Colors.blue.shade50,
+            color: AppPalette.brandTint,
             child: Row(
               children: [
                 Expanded(
@@ -676,7 +677,7 @@ class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
 
                   return ListTile(
                     dense: true,
-                    leading: const Icon(Icons.inventory_2, color: Colors.blue),
+                    leading: Icon(Icons.inventory_2, color: AppPalette.brand),
                     title: Text(item.name),
                     subtitle: Text(
                       'الكود: ${item.code}'
@@ -771,15 +772,15 @@ class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
                                   padding:
                                       const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                                   decoration: BoxDecoration(
-                                    color: Colors.blue.shade50,
+                                    color: AppPalette.brandTint,
                                     borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: Colors.blue.shade200),
+                                    border: Border.all(color: AppPalette.borderStrong),
                                   ),
                                   child: Text(
                                     '${line.qty}',
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.blue.shade800,
+                                      color: AppPalette.brandDeep,
                                     ),
                                   ),
                                 ),

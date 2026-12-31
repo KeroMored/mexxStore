@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:drift/drift.dart' as drift;
 import '../../../../core/database/app_database.dart';
-import '../../../../core/design/app_components.dart';
 import '../../../../core/design/app_tokens.dart';
 import '../../../../core/utils/thermal_printer.dart' as thermal;
 
@@ -777,7 +776,7 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
               _buildPiggyBankCard(
                 'قيمة المخزون بسعر البيع',
                 inventoryValue,
-                Colors.blue,
+                AppPalette.brand,
                 Icons.sell,
                 '📦 $totalItems منتج • $totalQuantity قطعة',
               ),
@@ -796,7 +795,7 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
               
               // Formula Card
               Card(
-                color: Colors.blue.shade50,
+                color: AppPalette.brandTint,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -804,14 +803,14 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
                       const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.calculate, color: Colors.blue),
+                          Icon(Icons.calculate, color: AppPalette.brand),
                           SizedBox(width: 8),
                           Text(
                             'المعادلة',
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
-                              color: Colors.blue,
+                              color: AppPalette.brand,
                             ),
                           ),
                         ],
@@ -831,7 +830,7 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: Colors.blue,
+                          color: AppPalette.brand,
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -1249,7 +1248,7 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
       builder: (context) => AlertDialog(
         title: Row(
           children: [
-            const Icon(Icons.receipt_long, color: Colors.blue),
+            const Icon(Icons.receipt_long, color: AppPalette.brand),
             const SizedBox(width: 8),
             Expanded(child: Text('تفاصيل فاتورة #${sale.id}')),
           ],
@@ -1264,7 +1263,7 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.blue.shade50,
+                  color: AppPalette.brandTint,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Column(

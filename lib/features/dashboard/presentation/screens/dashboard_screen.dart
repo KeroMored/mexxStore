@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/app_tokens.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/database/app_database.dart';
 
@@ -191,7 +192,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         value: currencyFormat.format(data.todaySales),
                         subtitle: '${data.todayCount} فاتورة',
                         icon: Icons.today,
-                        color: Colors.blue,
+                        color: AppPalette.brand,
                       ),
                     ),
                     const SizedBox(width: 12),

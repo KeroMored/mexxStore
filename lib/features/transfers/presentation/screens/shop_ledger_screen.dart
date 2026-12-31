@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/app_tokens.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/services/cost_visibility.dart';
@@ -298,7 +299,7 @@ class _ShopLedgerScreenState extends State<ShopLedgerScreen> {
           // ===== الرصيد والفترة =====
           Container(
             padding: const EdgeInsets.all(12),
-            color: Colors.blue.shade50,
+            color: AppPalette.brandTint,
             child: Column(
               children: [
                 Row(

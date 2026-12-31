@@ -877,13 +877,13 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                                                       vertical: 4,
                                                     ),
                                                     decoration: BoxDecoration(
-                                                      color: Colors.blue[50],
+                                                      color: AppPalette.brandTint,
                                                       borderRadius: BorderRadius.circular(12),
                                                     ),
                                                     child: Text(
                                                       '${item.stockQty}',
                                                       style: TextStyle(
-                                                        color: Colors.blue[700],
+                                                        color: AppPalette.brandDeep,
                                                         fontWeight: FontWeight.bold,
                                                         fontSize: 12,
                                                       ),

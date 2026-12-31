@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/app_tokens.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:intl/intl.dart';
@@ -774,7 +775,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                     // ===== رأس الطلبية =====
                     Container(
                       padding: const EdgeInsets.all(12),
-                      color: _editing ? Colors.orange.shade50 : Colors.blue.shade50,
+                      color: _editing ? Colors.orange.shade50 : AppPalette.brandTint,
                       child: Column(
                         children: [
                           Row(
@@ -923,7 +924,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                               ].join(' / ');
                               return ListTile(
                                 dense: true,
-                                leading: const Icon(Icons.inventory_2, color: Colors.blue),
+                                leading: Icon(Icons.inventory_2, color: AppPalette.brand),
                                 title: Text(item.name),
                                 subtitle: Text(
                                   'الكود: ${item.code}'

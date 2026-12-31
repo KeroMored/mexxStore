@@ -109,44 +109,24 @@ class _SideNav extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // ===== الهوية =====
+          // ===== الهوية (شعار المتجر) =====
           Padding(
             padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.xl, AppSpace.lg, AppSpace.lg),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [AppPalette.brand, AppPalette.brandDeep],
-                    ),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: const Icon(Icons.storefront, color: Colors.white, size: 22),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.md),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: AppRadius.mdAll,
+              ),
+              child: SizedBox(
+                height: 62,
+                width: double.infinity,
+                child: Image.asset(
+                  'assets/images/mexx_logo.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
                 ),
-                const SizedBox(width: AppSpace.md),
-                const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'MeXX',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                        letterSpacing: 0.4,
-                      ),
-                    ),
-                    Text(
-                      'إدارة المتجر',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppPalette.sidebarMuted),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
           ),
 

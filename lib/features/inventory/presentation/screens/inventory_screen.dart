@@ -432,7 +432,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.blue,
+                                color: AppPalette.brand,
                               ),
                             ),
                             const Divider(),
@@ -462,9 +462,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                       final generatedCode = '${DateTime.now().millisecondsSinceEpoch}';
                                       codeController.text = generatedCode;
                                     },
-                                    icon: const Icon(Icons.auto_awesome, color: Colors.blue),
+                                    icon: const Icon(Icons.auto_awesome, color: AppPalette.brand),
                                     style: IconButton.styleFrom(
-                                      backgroundColor: Colors.blue.shade50,
+                                      backgroundColor: AppPalette.brandTint,
                                     ),
                                   ),
                                 ),
@@ -484,7 +484,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.qr_code, color: Colors.blue),
+                                    const Icon(Icons.qr_code, color: AppPalette.brand),
                                     const SizedBox(width: 12),
                                     Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -501,7 +501,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                           style: const TextStyle(
                                             fontSize: 18,
                                             fontWeight: FontWeight.bold,
-                                            color: Colors.blue,
+                                            color: AppPalette.brand,
                                           ),
                                         ),
                                       ],
@@ -922,19 +922,19 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                     Container(
                                       padding: const EdgeInsets.all(12),
                                       decoration: BoxDecoration(
-                                        color: Colors.blue.shade50,
+                                        color: AppPalette.brandTint,
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Row(
                                         children: [
-                                          Icon(Icons.info_outline, size: 18, color: Colors.blue.shade700),
+                                          Icon(Icons.info_outline, size: 18, color: AppPalette.brandDeep),
                                           const SizedBox(width: 8),
                                           Expanded(
                                             child: Text(
                                               'عند مسح باركود العرض في نقطة البيع، سيتم خصم الكمية الكاملة بسعر العرض',
                                               style: TextStyle(
                                                 fontSize: 11,
-                                                color: Colors.blue.shade900,
+                                                color: AppPalette.brandDeep,
                                               ),
                                             ),
                                           ),
@@ -1198,19 +1198,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 ),
               ),
             ],
-            child: Container(
-              height: 34,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
-              decoration: BoxDecoration(
-                borderRadius: AppRadius.smAll,
-                border: Border.all(color: AppPalette.border),
-                color: AppPalette.surface,
-              ),
-              child: const Row(
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
+              child: Row(
                 children: [
-                  Icon(Icons.sort, size: 17, color: AppPalette.inkSoft),
+                  Icon(Icons.sort, size: 18, color: AppPalette.inkSoft),
                   SizedBox(width: 6),
-                  Text('ترتيب', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppPalette.inkSoft)),
+                  Text('ترتيب', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppPalette.inkSoft)),
                   SizedBox(width: 2),
                   Icon(Icons.expand_more, size: 16, color: AppPalette.muted),
                 ],
@@ -1301,6 +1295,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   icon: Icons.inventory_2_outlined,
                   label: 'أصناف معروضة',
                   value: '${_items.length}',
+                  accent: AppPalette.muted,
                 ),
                 const SizedBox(width: AppSpace.sm),
                 AppStat(

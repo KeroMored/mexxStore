@@ -434,7 +434,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 children: _backups.take(5).map((backup) {
                   return ListTile(
-                    leading: const Icon(Icons.folder_zip, color: Colors.blue),
+                    leading: const Icon(Icons.folder_zip, color: AppPalette.brand),
                     title: Text(backup.fileName),
                     subtitle: Text(
                       '${backup.dateFormatted} • ${backup.sizeFormatted}',

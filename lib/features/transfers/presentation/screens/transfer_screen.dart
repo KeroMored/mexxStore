@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/app_tokens.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import '../../../../core/database/app_database.dart';
@@ -551,7 +552,7 @@ class _TransferScreenState extends State<TransferScreen> {
                   final item = _results[index];
                   return ListTile(
                     dense: true,
-                    leading: const Icon(Icons.inventory_2, color: Colors.blue),
+                    leading: Icon(Icons.inventory_2, color: AppPalette.brand),
                     title: Text(item.name),
                     subtitle: CostAware(
                       builder: (context, visible) => Text(
@@ -626,15 +627,15 @@ class _TransferScreenState extends State<TransferScreen> {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 14, vertical: 8),
                                   decoration: BoxDecoration(
-                                    color: Colors.blue.shade50,
+                                    color: AppPalette.brandTint,
                                     borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: Colors.blue.shade200),
+                                    border: Border.all(color: AppPalette.borderStrong),
                                   ),
                                   child: Text(
                                     '${line.qty}',
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.blue.shade800,
+                                      color: AppPalette.brandDeep,
                                     ),
                                   ),
                                 ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/app_tokens.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import '../../../../core/database/app_database.dart';
@@ -375,7 +376,7 @@ class _AddStockScreenState extends State<AddStockScreen> {
                         margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         child: ListTile(
                           leading: CircleAvatar(
-                            backgroundColor: item.isNew ? Colors.green : Colors.blue,
+                            backgroundColor: item.isNew ? Colors.green : AppPalette.brand,
                             child: Icon(item.isNew ? Icons.fiber_new : Icons.update, color: Colors.white),
                           ),
                           title: Text(item.name),

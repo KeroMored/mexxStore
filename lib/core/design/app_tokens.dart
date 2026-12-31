@@ -22,29 +22,30 @@ class AppRadius {
   static const BorderRadius lgAll = BorderRadius.all(Radius.circular(lg));
 }
 
-/// لوحة الألوان: محايدة وهادئة، مع لون واحد أساسي وألوان حالة واضحة.
+/// لوحة الألوان مأخوذة من شعار المتجر: أسود الشعار للأسطح الداكنة،
+/// والكورال (Coral) لون أساسي واحد فقط. الأخضر/الكهرماني/الأحمر تبقى دلالات.
 class AppPalette {
   // الأسطح
-  static const Color canvas = Color(0xFFF4F6F9); // خلفية الصفحة
+  static const Color canvas = Color(0xFFF5F5F7); // خلفية الصفحة
   static const Color surface = Color(0xFFFFFFFF); // البطاقات
-  static const Color surfaceSoft = Color(0xFFF8FAFC); // رؤوس الجداول
-  static const Color hover = Color(0xFFF3F6FB);
+  static const Color surfaceSoft = Color(0xFFF7F7F9); // رؤوس الجداول
+  static const Color hover = Color(0xFFF3F2F4);
 
   // الحدود
-  static const Color border = Color(0xFFE3E7ED);
-  static const Color borderStrong = Color(0xFFCBD3DE);
+  static const Color border = Color(0xFFE6E6EA);
+  static const Color borderStrong = Color(0xFFC9CACE);
 
-  // النصوص
-  static const Color ink = Color(0xFF111827);
-  static const Color inkSoft = Color(0xFF344054);
-  static const Color muted = Color(0xFF667085);
+  // النصوص - من أسود الشعار
+  static const Color ink = Color(0xFF1B1C1E);
+  static const Color inkSoft = Color(0xFF3A3C40);
+  static const Color muted = Color(0xFF6B6E74);
 
-  // اللون الأساسي
-  static const Color brand = Color(0xFF1A73E8);
-  static const Color brandDeep = Color(0xFF0F4C9C);
-  static const Color brandTint = Color(0xFFEAF2FE);
+  // اللون الأساسي: كورال الشعار
+  static const Color brand = Color(0xFFE04B4F);
+  static const Color brandDeep = Color(0xFFB33438);
+  static const Color brandTint = Color(0xFFFCECEC);
 
-  // حالات
+  // حالات (تبقى كما هي)
   static const Color success = Color(0xFF0F7A55);
   static const Color successTint = Color(0xFFE6F6EF);
   static const Color warning = Color(0xFFB54708);
@@ -54,11 +55,11 @@ class AppPalette {
   static const Color info = Color(0xFF175CD3);
   static const Color infoTint = Color(0xFFEFF4FF);
 
-  // الشريط الجانبي
-  static const Color sidebar = Color(0xFF0E1B2E);
-  static const Color sidebarRaised = Color(0xFF16263C);
-  static const Color sidebarInk = Color(0xFFEDF2FA);
-  static const Color sidebarMuted = Color(0xFF93A2B8);
+  // الشريط الجانبي - أسود الشعار
+  static const Color sidebar = Color(0xFF202124);
+  static const Color sidebarRaised = Color(0xFF2C2E32);
+  static const Color sidebarInk = Color(0xFFF2F3F5);
+  static const Color sidebarMuted = Color(0xFF9AA0A6);
 }
 
 class AppShadow {
