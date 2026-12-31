@@ -251,18 +251,6 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: ElevatedButton.icon(
-                                  onPressed: () => _showAddPurchaseDialog(),
-                                  icon: const Icon(Icons.shopping_cart),
-                                  label: const Text('إضافة مشتريات'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.purple,
-                                    padding: const EdgeInsets.all(16),
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                         ],
@@ -1054,92 +1042,6 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text('تم إضافة المصروف بنجاح'),
-                      backgroundColor: Colors.green,
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('حدث خطأ: $e'),
-                      backgroundColor: Colors.red,
-                    ),
-                  );
-                }
-              }
-            },
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showAddPurchaseDialog() {
-    final descriptionController = TextEditingController();
-    final amountController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('إضافة مشتريات بضاعة'),
-        content: Form(
-          key: formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: descriptionController,
-                  decoration: const InputDecoration(
-                    labelText: 'البيان *',
-                    border: OutlineInputBorder(),
-                    hintText: 'مثال: بضاعة، أدوات، منتجات',
-                  ),
-                  validator: (v) => (v?.isEmpty ?? true) ? 'مطلوب' : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: amountController,
-                  decoration: const InputDecoration(
-                    labelText: 'المبلغ المدفوع *',
-                    border: OutlineInputBorder(),
-                    suffixText: 'ج.م',
-                  ),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}'))],
-                  validator: (v) => (v?.isEmpty ?? true) ? 'مطلوب' : null,
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (!formKey.currentState!.validate()) return;
-              
-              try {
-                await widget.database.insertPurchase(
-                  PurchasesCompanion.insert(
-                    supplierName: descriptionController.text.trim(),
-                    totalAmount: double.parse(amountController.text),
-                    userId: drift.Value(widget.currentUser.id),
-                    date: _selectedDate,
-                  ),
-                );
-                
-                if (mounted) {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('تم إضافة المشتريات بنجاح'),
                       backgroundColor: Colors.green,
                     ),
                   );
