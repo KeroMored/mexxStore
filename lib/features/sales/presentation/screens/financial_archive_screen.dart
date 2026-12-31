@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' as drift;
 import '../../../../core/database/app_database.dart';
 import '../../../../core/design/app_tokens.dart';
 import '../../../../core/utils/thermal_printer.dart' as thermal;
+import '../../../inventory/presentation/screens/purchase_orders_screen.dart';
 
 class FinancialArchiveScreen extends StatefulWidget {
   final AppDatabase database;
@@ -224,13 +225,14 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
                             Icons.money_off,
                           ),
                           
+                          // ✅ نفس زرار «الطلبيات» اللي في المخزن: نفس الشاشة ونفس السلوك
                           _buildOperationItem(
-                            'مشتريات البضاعة',
-                            '${purchases.length} عملية',
+                            'الطلبيات',
+                            '${purchases.length} ${purchases.length == 1 ? 'طلبية' : purchases.length == 2 ? 'طلبيتين' : 'طلبيات'}',
                             totalPurchases,
                             Colors.purple,
-                            () => _showPurchasesDetails(purchases),
-                            Icons.shopping_cart,
+                            _openPurchaseOrders,
+                            Icons.receipt_long,
                           ),
                           
                           const SizedBox(height: 24),
@@ -1486,6 +1488,19 @@ class _FinancialArchiveScreenState extends State<FinancialArchiveScreen>
         ),
       );
     }
+  }
+
+  // ✅ يفتح صفحة الطلبيات نفسها اللي زرار «الطلبيات» في المخزن بيفتحها
+  Future<void> _openPurchaseOrders() async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => PurchaseOrdersScreen(
+          database: widget.database,
+          currentUser: widget.currentUser,
+        ),
+      ),
+    );
   }
 
   void _showExpensesDetails(List<Expense> expenses) {
