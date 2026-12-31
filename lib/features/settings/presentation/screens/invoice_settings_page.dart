@@ -25,6 +25,9 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
   /// ✅ إظهار رقم الفاتورة في الفاتورة المطبوعة (مقفول افتراضيًا)
   bool _showInvoiceNumber = false;
 
+  /// ✅ إظهار السعر على لابل الباركود (مفتوح افتراضيًا)
+  bool _showPriceOnLabel = true;
+
   @override
   void initState() {
     super.initState();
@@ -59,6 +62,7 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
       _phoneController.text = prefs.getString('store_phone') ?? '';
       _taxController.text = (prefs.getDouble('tax_rate') ?? 0.0).toString();
       _showInvoiceNumber = prefs.getBool('show_invoice_number_on_receipt') ?? false;
+      _showPriceOnLabel = prefs.getBool('show_price_on_label') ?? true;
       _isLoading = false;
     });
   }
@@ -84,6 +88,9 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
 
     // ✅ إظهار رقم الفاتورة في الفاتورة المطبوعة
     await prefs.setBool('show_invoice_number_on_receipt', _showInvoiceNumber);
+
+    // ✅ إظهار السعر على لابل الباركود
+    await prefs.setBool('show_price_on_label', _showPriceOnLabel);
     
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -289,6 +296,35 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
                           'مقفول افتراضيًا. رقم الفاتورة موجود دايمًا جوه التطبيق وفي البحث.',
                         ),
                         secondary: const Icon(Icons.receipt_long),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    // ✅ إعدادات الباركود (لابل المنتج)
+                    Row(
+                      children: [
+                        Icon(Icons.qr_code_2, color: AppColors.primary),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'إعدادات الباركود',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey.shade300),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: SwitchListTile(
+                        value: _showPriceOnLabel,
+                        onChanged: (value) => setState(() => _showPriceOnLabel = value),
+                        title: const Text('إظهار السعر على الباركود'),
+                        subtitle: const Text(
+                          'لما يتقفل، السعر مايظهرش في لابل الباركود خالص.',
+                        ),
+                        secondary: const Icon(Icons.sell_outlined),
                       ),
                     ),
                     const SizedBox(height: 32),

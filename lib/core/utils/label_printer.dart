@@ -86,6 +86,15 @@ class LabelPrinter {
     }
     final storeLabel = (name ?? '').trim();
 
+    // ✅ مفتاح «إظهار السعر على الباركود» من إعدادات الفاتورة (مفتوح افتراضيًا)
+    var showPrice = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      showPrice = prefs.getBool('show_price_on_label') ?? true;
+    } catch (_) {
+      showPrice = true;
+    }
+
     pw.Font baseFont;
     pw.Font boldFont;
 
@@ -120,7 +129,8 @@ class LabelPrinter {
             spacing: 8,
             runSpacing: 8,
             children: pageLabels
-                .map((label) => _buildLabel(label, storeLabel, baseFont, boldFont))
+                .map((label) =>
+                    _buildLabel(label, storeLabel, baseFont, boldFont, showPrice))
                 .toList(),
           ),
         ),
@@ -141,14 +151,15 @@ class LabelPrinter {
     String storeLabel,
     pw.Font baseFont,
     pw.Font boldFont,
+    bool showPrice,
   ) {
-    // ✅ الترتيب من فوق لتحت: اسم الصنف + اللون/المقاس → الباركود في النص
-    //    → اسم المحل → كود الصنف كنص واضح تحت
+    // ✅ الترتيب من فوق لتحت: اسم الصنف → اللون/المقاس (+ السعر لو مفتوح)
+    //    → الباركود → كود الصنف لازق تحت الباركود → اسم المحل آخر حاجة
     final name = data.name.trim().isEmpty ? data.code : data.name.trim();
     final shortName = name.length > 30 ? '${name.substring(0, 30)}…' : name;
 
     final variant = (data.variant ?? '').trim();
-    final price = (data.price != null && data.price! > 0)
+    final price = (showPrice && data.price != null && data.price! > 0)
         ? '${data.price!.toStringAsFixed(0)} ج.م'
         : '';
     final detail = [variant, price].where((part) => part.isNotEmpty).join('  •  ');
@@ -205,22 +216,9 @@ class LabelPrinter {
               ),
             ),
           ),
-          if (storeLabel.isNotEmpty)
-            pw.Positioned(
-              top: 47.5,
-              left: 4,
-              right: 4,
-              child: pw.Text(
-                storeLabel,
-                style: pw.TextStyle(fontSize: 6.2, font: baseFont),
-                textAlign: pw.TextAlign.center,
-                textDirection: pw.TextDirection.rtl,
-                maxLines: 1,
-              ),
-            ),
-          // ✅ كود الصنف كنص واضح تحت، عشان لو الباركود اتلف يتكتب بالإيد
+          // ✅ كود الصنف لازق تحت الباركود على طول
           pw.Positioned(
-            top: 56,
+            top: 42,
             left: 4,
             right: 4,
             child: pw.Text(
@@ -236,6 +234,20 @@ class LabelPrinter {
               maxLines: 1,
             ),
           ),
+          // ✅ اسم المحل آخر حاجة تحت خالص
+          if (storeLabel.isNotEmpty)
+            pw.Positioned(
+              top: 58,
+              left: 4,
+              right: 4,
+              child: pw.Text(
+                storeLabel,
+                style: pw.TextStyle(fontSize: 6.2, font: baseFont),
+                textAlign: pw.TextAlign.center,
+                textDirection: pw.TextDirection.rtl,
+                maxLines: 1,
+              ),
+            ),
         ],
       ),
     );
