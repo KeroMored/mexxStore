@@ -63,20 +63,23 @@ class AppShell extends StatelessWidget {
 
         return Scaffold(
           backgroundColor: AppPalette.canvas,
+          // ✅ الشريط الجانبي على اليمين دايماً، مهما كان اتجاه الجهاز.
+          //    (textDirection هنا بيحكم ترتيب العنصرين بس، مش اتجاه المحتوى جواه)
           body: Row(
+            textDirection: TextDirection.ltr,
             children: [
+              Expanded(
+                child: Container(
+                  color: AppPalette.canvas,
+                  child: child,
+                ),
+              ),
               _SideNav(
                 destinations: destinations,
                 selectedIndex: selectedIndex,
                 onSelect: onSelect,
                 userName: userName,
                 userRole: userRole,
-              ),
-              Expanded(
-                child: Container(
-                  color: AppPalette.canvas,
-                  child: child,
-                ),
               ),
             ],
           ),
