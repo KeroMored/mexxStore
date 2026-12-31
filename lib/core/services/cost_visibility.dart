@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/dialog_utils.dart';
 
 /// ✅ إظهار/إخفاء أسعار الشراء في الشاشات (عرض فقط).
 ///
@@ -69,6 +70,75 @@ class CostAware extends StatelessWidget {
       builder: (context, _) => builder(context, CostVisibility.instance.visible),
     );
   }
+}
+
+/// ✅ يطلب رمز العرض في نافذة صغيرة. يرجع true لو الأسعار بقت ظاهرة.
+/// يُستخدم من زرار العين في المخزن ومن حقل سعر الشراء في دايلوج المنتج.
+Future<bool> requestCostUnlock(BuildContext context) async {
+  if (CostVisibility.instance.visible) return true;
+
+  final controller = TextEditingController();
+  final code = await showOwnedDialog<String>(
+    context: context,
+    controllers: [controller],
+    builder: (ctx) => AlertDialog(
+      title: const Row(
+        children: [
+          Icon(Icons.visibility_outlined, color: Color(0xFFE04B4F)),
+          SizedBox(width: 8),
+          Text('عرض أسعار الشراء'),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'أدخل الرمز لعرض أسعار الشراء في التطبيق.',
+            style: TextStyle(fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: controller,
+            autofocus: true,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'الرمز',
+              prefixIcon: Icon(Icons.vpn_key_outlined),
+            ),
+            onSubmitted: (value) => Navigator.of(ctx).pop(value),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('إلغاء'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.of(ctx).pop(controller.text),
+          child: const Text('عرض'),
+        ),
+      ],
+    ),
+  );
+
+  if (code == null) return false;
+
+  if (!CostVisibility.instance.tryUnlock(code)) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('الرمز غير صحيح'),
+          backgroundColor: Color(0xFFB42318),
+        ),
+      );
+    }
+    return false;
+  }
+
+  return true;
 }
 
 /// ✅ سعر الشراء كنص جاهز: الرقم عند الإظهار، و«•••» عند الإخفاء.

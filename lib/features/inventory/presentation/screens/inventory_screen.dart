@@ -682,18 +682,54 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             ),
                             const SizedBox(height: 16),
                             
-                            // ✅ Row 4: Purchase Price (optional)
-                            TextFormField(
-                              controller: purchasePriceController,
-                              decoration: const InputDecoration(
-                                labelText: 'سعر الشراء (الجملة) - اختياري',
-                                border: OutlineInputBorder(),
-                                suffixText: 'ج.م',
-                                prefixIcon: Icon(Icons.shopping_cart, color: Colors.green),
-                                helperText: 'السعر الذي اشتريت به المنتج (للتقارير)',
-                              ),
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}'))],
+                            // ✅ Row 4: سعر الشراء (مخفي ومقفول لحد ما يتفتح بكود العرض)
+                            CostAware(
+                              builder: (context, visible) {
+                                if (!visible) {
+                                  return InkWell(
+                                    onTap: () async {
+                                      await requestCostUnlock(context);
+                                    },
+                                    borderRadius: AppRadius.smAll,
+                                    child: InputDecorator(
+                                      decoration: InputDecoration(
+                                        labelText: 'سعر الشراء (الجملة)',
+                                        border: const OutlineInputBorder(),
+                                        prefixIcon: const Icon(Icons.lock_outline, color: AppPalette.muted),
+                                        suffixIcon: IconButton(
+                                          tooltip: 'عرض سعر الشراء',
+                                          icon: const Icon(Icons.visibility_off_outlined, color: AppPalette.muted),
+                                          onPressed: () async {
+                                            await requestCostUnlock(context);
+                                          },
+                                        ),
+                                        helperText: 'مخفي - اضغط علامة العين وأدخل الرمز لعرضه وتعديله',
+                                      ),
+                                      child: const Text(
+                                        CostVisibility.mask,
+                                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppPalette.muted),
+                                      ),
+                                    ),
+                                  );
+                                }
+                                return TextFormField(
+                                  controller: purchasePriceController,
+                                  decoration: InputDecoration(
+                                    labelText: 'سعر الشراء (الجملة) - اختياري',
+                                    border: const OutlineInputBorder(),
+                                    suffixText: 'ج.م',
+                                    prefixIcon: const Icon(Icons.shopping_cart, color: Colors.green),
+                                    helperText: 'السعر الذي اشتريت به المنتج (للتقارير)',
+                                    suffixIcon: IconButton(
+                                      tooltip: 'إخفاء سعر الشراء',
+                                      icon: const Icon(Icons.visibility_outlined, color: AppPalette.muted),
+                                      onPressed: () => CostVisibility.instance.setVisible(false),
+                                    ),
+                                  ),
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}'))],
+                                );
+                              },
                             ),
                             
                             // Add new stock (for existing items)
@@ -958,8 +994,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       color: Colors.grey.shade100,
                       border: Border(top: BorderSide(color: Colors.grey.shade300)),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
                       children: [
                         // ✅ طباعة باركود الصنف من نافذة التفاصيل
                         if (isExistingItem) ...[
@@ -1315,6 +1354,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               SizedBox(width: 118, child: Text('الكود', style: AppText.tableHeader)),
               SizedBox(width: 132, child: Text('اللون / المقاس', style: AppText.tableHeader)),
               SizedBox(width: 108, child: Text('السعر', style: AppText.tableHeader)),
+              SizedBox(width: 108, child: Text('سعر الشراء', style: AppText.tableHeader)),
               SizedBox(width: 100, child: Text('المخزون', style: AppText.tableHeader)),
               SizedBox(width: 40, child: SizedBox.shrink()),
             ],
@@ -1361,64 +1401,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
       return;
     }
 
-    final controller = TextEditingController();
-    final code = await showOwnedDialog<String>(
-      context: context,
-      controllers: [controller],
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.visibility_outlined, color: AppPalette.brand),
-            SizedBox(width: AppSpace.sm),
-            Text('عرض أسعار الشراء'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'أدخل الرمز لعرض أسعار الشراء في التطبيق.',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: AppSpace.md),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'الرمز',
-                prefixIcon: Icon(Icons.vpn_key_outlined),
-              ),
-              onSubmitted: (value) => Navigator.of(ctx).pop(value),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('إلغاء'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: const Text('عرض'),
-          ),
-        ],
-      ),
-    );
-
-    if (code == null) return;
-
-    if (!costVisibility.tryUnlock(code)) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('الرمز غير صحيح'),
-          backgroundColor: AppPalette.danger,
-        ),
-      );
-    }
+    await requestCostUnlock(context);
   }
 
   Widget _buildItemCard(Item item) {
@@ -1541,6 +1524,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 child: Text(
                   '${item.price.toStringAsFixed(2)} ج.م',
                   style: AppText.number,
+                ),
+              ),
+
+              // ===== سعر الشراء (مخفي لحد ما يتفتح من زرار أسعار الشراء) =====
+              SizedBox(
+                width: 108,
+                child: CostText(
+                  item.purchasePrice != null
+                      ? '${item.purchasePrice!.toStringAsFixed(2)} ج.م'
+                      : '—',
+                  style: AppText.number.copyWith(color: AppPalette.muted),
                 ),
               ),
 
