@@ -90,7 +90,10 @@ class BackupService {
   }
 
   /// Create backup of database
-  Future<BackupResult> createBackup({String? customPath}) async {
+  ///
+  /// [prefix] هو أول اسم الملف. النسخة العادية `backup_`، والنسخة اللي
+  /// بتتعمل أوتوماتيك قبل «حذف كل شيء» `pre_wipe_` عشان تبان في الليستة.
+  Future<BackupResult> createBackup({String? customPath, String prefix = 'backup'}) async {
     try {
       // ✅ نستخدم نفس ملف قاعدة البيانات الذي يفتحه التطبيق (mexx.db)
       final dbFile = await getDatabaseFile();
@@ -112,7 +115,7 @@ class BackupService {
 
       // Create backup filename with timestamp
       final timestamp = DateFormat('yyyy-MM-dd_HH-mm-ss').format(DateTime.now());
-      final backupFileName = 'backup_$timestamp.zip';
+      final backupFileName = '${prefix}_$timestamp.zip';
 
       // Determine backup location
       Directory backupDir;
