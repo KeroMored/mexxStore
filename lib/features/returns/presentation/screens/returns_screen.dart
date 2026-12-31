@@ -388,32 +388,105 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('تأكيد الإرجاع'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            const Text('المنتجات المرتجعة:', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            ..._returnCart.map((item) => Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Text(
-                item.bundleQty > 1
-                    ? '• ${item.itemName} × ${item.qty} = ${(item.price * item.qty).toStringAsFixed(2)} ج.م (${item.actualQty} قطعة)'
-                    : '• ${item.itemName} × ${item.qty} = ${(item.price * item.qty).toStringAsFixed(2)} ج.م',
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: AppPalette.dangerTint,
+                borderRadius: BorderRadius.circular(8),
               ),
-            )),
-            const Divider(),
-            Text(
-              'إجمالي المبلغ المسترد: ${_totalRefund.toStringAsFixed(2)} ج.م',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.red),
+              child: const Icon(Icons.assignment_return, size: 17, color: AppPalette.danger),
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'سيتم:\n• إرجاع المنتجات للمخزن\n• خصم المبلغ من الإيرادات',
-              style: TextStyle(color: Colors.grey, fontSize: 12),
-            ),
+            const SizedBox(width: AppSpace.sm),
+            const Text('تأكيد الإرجاع', style: AppText.section),
           ],
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 440),
+          child: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('المنتجات المرتجعة', style: AppText.muted),
+                const SizedBox(height: AppSpace.sm),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    itemCount: _returnCart.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 6),
+                    itemBuilder: (context, index) {
+                      final item = _returnCart[index];
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppPalette.surfaceSoft,
+                          borderRadius: AppRadius.smAll,
+                          border: Border.all(color: AppPalette.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.itemName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.body,
+                                  ),
+                                  if (item.bundleQty > 1)
+                                    Text('${item.actualQty} قطعة', style: AppText.muted),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: AppSpace.sm),
+                            Text('${item.qty} ×', style: AppText.muted),
+                            const SizedBox(width: AppSpace.sm),
+                            SizedBox(
+                              width: 96,
+                              child: Text(
+                                '${(item.price * item.qty).toStringAsFixed(2)} ج.م',
+                                textAlign: TextAlign.end,
+                                style: AppText.number,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: AppSpace.md),
+                const Divider(height: 1),
+                const SizedBox(height: AppSpace.md),
+                Row(
+                  children: [
+                    const Text('إجمالي المبلغ المسترد', style: AppText.section),
+                    const Spacer(),
+                    Text(
+                      '${_totalRefund.toStringAsFixed(2)} ج.م',
+                      style: AppText.number.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppPalette.danger,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.sm),
+                const Text(
+                  'سيتم إرجاع المنتجات للمخزن وخصم المبلغ من الإيرادات.',
+                  style: AppText.muted,
+                ),
+              ],
+            ),
+          ),
         ),
         actions: [
           TextButton(
@@ -422,7 +495,6 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             child: const Text('تأكيد الإرجاع'),
           ),
         ],

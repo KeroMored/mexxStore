@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/design/app_components.dart';
+import '../../../../core/design/app_tokens.dart';
 import 'edit_return_screen.dart';
 
 class ReturnsArchiveScreen extends StatefulWidget {
@@ -112,101 +114,74 @@ class _ReturnsArchiveScreenState extends State<ReturnsArchiveScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('سجل المرتجعات'),
-        backgroundColor: Colors.red,
-        foregroundColor: Colors.white,
-      ),
+      appBar: AppBar(title: const Text('سجل المرتجعات')),
       body: Column(
         children: [
-          // Month Navigation Header
+          // ===== هيدر الشهر + ملخص =====
           Container(
-            padding: const EdgeInsets.all(16),
-            color: Colors.red.shade50,
+            margin: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
+            decoration: BoxDecoration(
+              color: AppPalette.surface,
+              borderRadius: AppRadius.mdAll,
+              border: Border.all(color: AppPalette.border),
+            ),
             child: Column(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.arrow_back_ios, size: 20),
-                      onPressed: _nextMonth,
-                      tooltip: 'الشهر التالي',
-                    ),
-                    Text(
-                      _getMonthYearText(),
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: AppSpace.xs),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.chevron_right, size: 20, color: AppPalette.muted),
+                        onPressed: _previousMonth,
+                        tooltip: 'الشهر السابق',
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.arrow_forward_ios, size: 20),
-                      onPressed: _previousMonth,
-                      tooltip: 'الشهر السابق',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                // Summary
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.grey.withValues(alpha: 0.2),
-                        spreadRadius: 1,
-                        blurRadius: 3,
+                      Expanded(
+                        child: Text(
+                          _getMonthYearText(),
+                          textAlign: TextAlign.center,
+                          style: AppText.section,
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.chevron_left, size: 20, color: AppPalette.muted),
+                        onPressed: _nextMonth,
+                        tooltip: 'الشهر التالي',
                       ),
                     ],
                   ),
+                ),
+                const Divider(height: 1, color: AppPalette.border),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.md),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      Column(
-                        children: [
-                          const Text(
-                            'عدد المرتجعات',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey,
-                            ),
-                          ),
-                          Text(
-                            '${_returns.length}',
-                            style: const TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.red,
-                            ),
-                          ),
-                        ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('عدد المرتجعات', style: AppText.muted),
+                            const SizedBox(height: 2),
+                            Text('${_returns.length}', style: AppText.number.copyWith(fontSize: 17)),
+                          ],
+                        ),
                       ),
-                      Container(
-                        width: 1,
-                        height: 40,
-                        color: Colors.grey.shade300,
-                      ),
-                      Column(
-                        children: [
-                          const Text(
-                            'إجمالي المبالغ المستردة',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey,
+                      Container(width: 1, height: 32, color: AppPalette.border),
+                      const SizedBox(width: AppSpace.lg),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('إجمالي المبالغ المستردة', style: AppText.muted),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${_totalRefunds.toStringAsFixed(2)} ج.م',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.number.copyWith(fontSize: 17, color: AppPalette.danger),
                             ),
-                          ),
-                          Text(
-                            '${_totalRefunds.toStringAsFixed(2)} ج.م',
-                            style: const TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.red,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -215,38 +190,20 @@ class _ReturnsArchiveScreenState extends State<ReturnsArchiveScreen> {
             ),
           ),
 
-          // Returns List
+          // ===== قايمة المرتجعات =====
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _returns.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.assignment_return,
-                              size: 64,
-                              color: Colors.grey.shade400,
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              'لا توجد مرتجعات في ${_getMonthYearText()}',
-                              style: TextStyle(
-                                fontSize: 16,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                          ],
-                        ),
+                    ? AppEmptyState(
+                        icon: Icons.assignment_return_outlined,
+                        title: 'لا توجد مرتجعات',
+                        subtitle: 'مفيش مرتجعات في ${_getMonthYearText()}.',
                       )
                     : ListView.builder(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(AppSpace.lg),
                         itemCount: _returns.length,
-                        itemBuilder: (context, index) {
-                          final returnData = _returns[index];
-                          return _buildReturnCard(returnData);
-                        },
+                        itemBuilder: (context, index) => _buildReturnCard(_returns[index]),
                       ),
           ),
         ],
@@ -258,81 +215,81 @@ class _ReturnsArchiveScreenState extends State<ReturnsArchiveScreen> {
     final returnRecord = returnData.returnRecord;
     final items = returnData.items;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.red.shade200, width: 1),
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpace.md),
+      decoration: BoxDecoration(
+        color: AppPalette.surface,
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: AppPalette.border),
       ),
+      clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
-        leading: CircleAvatar(
-          backgroundColor: Colors.red,
-          foregroundColor: Colors.white,
-          child: Text('#${returnRecord.id}'),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.xs),
+        childrenPadding: EdgeInsets.zero,
+        leading: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: AppPalette.dangerTint,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: const Icon(Icons.assignment_return, size: 17, color: AppPalette.danger),
         ),
         title: Text(
-          'مرتجع رقم ${returnRecord.id}',
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
+          'مرتجع #${returnRecord.id}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppText.body.copyWith(fontWeight: FontWeight.w700),
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Row(
+            children: [
+              const Icon(Icons.schedule, size: 13, color: AppPalette.muted),
+              const SizedBox(width: 4),
+              Text(
+                DateFormat('yyyy-MM-dd HH:mm').format(returnRecord.date),
+                style: AppText.muted,
+              ),
+              const SizedBox(width: AppSpace.md),
+              const Icon(Icons.payments_outlined, size: 13, color: AppPalette.danger),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  'المبلغ المسترد: ${returnRecord.refundAmount.toStringAsFixed(2)} ج.م',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.muted.copyWith(fontWeight: FontWeight.w700, color: AppPalette.danger),
+                ),
+              ),
+            ],
           ),
         ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                const Icon(Icons.calendar_today, size: 14, color: Colors.grey),
-                const SizedBox(width: 4),
-                Text(
-                  DateFormat('yyyy-MM-dd HH:mm').format(returnRecord.date),
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                const Icon(Icons.attach_money, size: 14, color: Colors.grey),
-                const SizedBox(width: 4),
-                Text(
-                  'المبلغ المسترد: ${returnRecord.refundAmount.toStringAsFixed(2)} ج.م',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.red,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        trailing: IconButton(
-          icon: const Icon(Icons.edit, color: Colors.orange),
-          tooltip: 'تعديل المرتجع',
+        trailing: TextButton.icon(
           onPressed: () => _editReturn(returnData),
+          icon: const Icon(Icons.edit_outlined, size: 15),
+          label: const Text('تعديل', style: TextStyle(fontSize: 12)),
+          style: TextButton.styleFrom(
+            foregroundColor: AppPalette.muted,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
         ),
         children: [
-          const Divider(),
+          const Divider(height: 1, color: AppPalette.border),
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.md, AppSpace.lg, AppSpace.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'المنتجات المرتجعة:',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 8),
+                const Text('المنتجات المرتجعة', style: AppText.muted),
+                const SizedBox(height: AppSpace.sm),
                 ...items.map((item) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.only(bottom: AppSpace.sm),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
                             child: Column(
@@ -340,56 +297,40 @@ class _ReturnsArchiveScreenState extends State<ReturnsArchiveScreen> {
                               children: [
                                 Text(
                                   item.itemName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.body.copyWith(fontWeight: FontWeight.w600),
                                 ),
-                                Text(
-                                  'الكود: ${item.itemCode}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.grey.shade600,
-                                  ),
-                                ),
+                                Text('الكود: ${item.itemCode}', style: AppText.muted),
                               ],
                             ),
                           ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                'الكمية: ${item.qty}',
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              Text(
-                                '${item.lineTotal.toStringAsFixed(2)} ج.م',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.red,
-                                ),
-                              ),
-                            ],
+                          const SizedBox(width: AppSpace.sm),
+                          Text('${item.qty} ×', style: AppText.muted),
+                          const SizedBox(width: AppSpace.sm),
+                          SizedBox(
+                            width: 92,
+                            child: Text(
+                              '${item.lineTotal.toStringAsFixed(2)} ج.م',
+                              textAlign: TextAlign.end,
+                              style: AppText.number.copyWith(color: AppPalette.danger),
+                            ),
                           ),
                         ],
                       ),
                     )),
-                const Divider(),
+                const Divider(height: 1, color: AppPalette.border),
+                const SizedBox(height: AppSpace.sm),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'الإجمالي:',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    const Text('الإجمالي', style: AppText.section),
+                    const Spacer(),
                     Text(
                       '${returnRecord.refundAmount.toStringAsFixed(2)} ج.م',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.red,
+                      style: AppText.number.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppPalette.danger,
                       ),
                     ),
                   ],
