@@ -8,8 +8,6 @@ import '../../../../core/design/app_tokens.dart';
 import '../../../../core/utils/dialog_utils.dart';
 import '../../../../core/services/cost_visibility.dart';
 import '../../../../core/utils/label_printer.dart';
-import 'new_purchase_order_screen.dart';
-import 'purchase_orders_screen.dart';
 
 class InventoryScreen extends StatefulWidget {
   final AppDatabase database;
@@ -179,36 +177,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
         _showError('حدث خطأ أثناء البحث: $e');
       }
     }
-  }
-
-  // ✅ تسجيل بضاعة واردة (طلبية جديدة)
-  Future<void> _openNewPurchaseOrder() async {
-    final saved = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (context) => NewPurchaseOrderScreen(
-          database: widget.database,
-          currentUser: widget.currentUser,
-        ),
-      ),
-    );
-    if (saved == true) {
-      await _loadItems(refresh: true);
-    }
-  }
-
-  // ✅ قائمة الطلبيات
-  Future<void> _openPurchaseOrders() async {
-    await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (context) => PurchaseOrdersScreen(
-          database: widget.database,
-          currentUser: widget.currentUser,
-        ),
-      ),
-    );
-    await _loadItems(refresh: true);
   }
 
   // ✅ طباعة باركود صنف بعدد قطع يختاره المستخدم
@@ -1265,21 +1233,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
             ),
           ),
           AppBarAction(
-            icon: Icons.receipt_long,
-            label: 'الطلبيات',
-            onPressed: _openPurchaseOrders,
-          ),
-          AppBarAction(
             icon: Icons.refresh,
             label: 'تحديث',
             onPressed: () => _loadItems(refresh: true),
-          ),
-          const SizedBox(width: AppSpace.sm),
-          AppBarPrimaryAction(
-            // ✅ زر الإضافة أصبح: تسجيل بضاعة واردة (طلبية)
-            icon: Icons.add,
-            label: 'طلبية جديدة',
-            onPressed: _openNewPurchaseOrder,
           ),
           const SizedBox(width: AppSpace.xl),
         ],

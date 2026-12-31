@@ -6,6 +6,7 @@ import 'core/services/auth_service.dart';
 import 'core/services/backup_service.dart';
 import 'core/services/cost_visibility.dart';
 import 'features/inventory/presentation/screens/inventory_screen.dart';
+import 'features/inventory/presentation/screens/purchase_orders_screen.dart';
 import 'features/sales/presentation/screens/pos_screen.dart';
 import 'features/sales/presentation/screens/financial_archive_screen.dart';
 import 'features/returns/presentation/screens/returns_screen.dart';
@@ -33,7 +34,12 @@ class MainApp extends StatefulWidget {
 }
 
 class _MainAppState extends State<MainApp> {
-  int _index = 0;
+  /// ✅ ترتيب الوجهات في الشريط الجانبي (لازم يطابق ترتيب القائمتين تحت)
+  static const int _posIndex = 0;
+  static const int _inventoryIndex = 1;
+  static const int _archiveIndex = 3;
+
+  int _index = _posIndex;
 
   @override
   void initState() {
@@ -58,9 +64,10 @@ class _MainAppState extends State<MainApp> {
         database: widget.database,
         currentUser: widget.currentUser,
         // ✅ الفوكس بيرجع لمربع الاسكان أول ما نقطة البيع تبقى هي الشاشة الظاهرة
-        isActive: _index == 0,
+        isActive: _index == _posIndex,
       ),
       InventoryScreen(database: widget.database, currentUser: widget.currentUser),
+      PurchaseOrdersScreen(database: widget.database, currentUser: widget.currentUser),
       FinancialArchiveScreen(database: widget.database, currentUser: widget.currentUser),
       ReturnsScreen(database: widget.database, currentUser: widget.currentUser),
       TransfersHomeScreen(database: widget.database, currentUser: widget.currentUser),
@@ -88,6 +95,11 @@ class _MainAppState extends State<MainApp> {
           label: 'المخزن',
           icon: Icons.inventory_2_outlined,
           selectedIcon: Icons.inventory_2,
+        ),
+        AppDestination(
+          label: 'الطلبيات',
+          icon: Icons.receipt_long_outlined,
+          selectedIcon: Icons.receipt_long,
         ),
         AppDestination(
           label: 'الأرشيف',
@@ -130,12 +142,12 @@ class _MainAppState extends State<MainApp> {
 
   // ✅ دالة جديدة للتحقق من الباسورد قبل فتح الأرشيف
   Future<void> _onDestinationSelected(int index) async {
-    // ✅ أسعار الشراء تتقفل بمجرد الخروج من شاشة المخزن (المخزن = index 1)
-    if (index != 1) {
+    // ✅ أسعار الشراء تتقفل بمجرد الخروج من شاشة المخزن
+    if (index != _inventoryIndex) {
       CostVisibility.instance.setVisible(false);
     }
-    // إذا كان الأرشيف (index 2)، اطلب الباسورد
-    if (index == 2) {
+    // إذا كان الأرشيف، اطلب الباسورد
+    if (index == _archiveIndex) {
       final canAccess = await _showPasswordDialog();
       if (canAccess) {
         setState(() => _index = index);
