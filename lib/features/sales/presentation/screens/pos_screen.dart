@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
@@ -25,6 +26,9 @@ class _PosScreenState extends State<PosScreen> {
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _discountController = TextEditingController(text: '0');
   final FocusNode _searchFocusNode = FocusNode();
+
+  /// ✅ مؤقت إرجاع الفوكس لمربع الاسكان بعد ما يسيبه المستخدم
+  Timer? _focusRestoreTimer;
   
   final List<CartItem> _cart = [];
   List<Item> _searchResults = [];
@@ -34,6 +38,8 @@ class _PosScreenState extends State<PosScreen> {
   @override
   void initState() {
     super.initState();
+    // ✅ الفوكس يفضل على مربع الاسكان طول ما احنا في الشاشة
+    FocusManager.instance.addListener(_handleGlobalFocusChange);
     // ✅ Focus على مربع البحث عند بناء الصفحة
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _searchFocusNode.requestFocus();
@@ -42,10 +48,39 @@ class _PosScreenState extends State<PosScreen> {
 
   @override
   void dispose() {
+    // ✅ وقف إرجاع الفوكس بمجرد الخروج من الشاشة (مافيش loop بعد الخروج)
+    FocusManager.instance.removeListener(_handleGlobalFocusChange);
+    _focusRestoreTimer?.cancel();
     _searchController.dispose();
     _discountController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
+  }
+
+  /// ✅ لو الفوكس خرج من مربع الاسكان (دوسة على حاجة تانية، إضافة صنف، أي حاجة)
+  /// نرجّعه بعد لحظة قصيرة. ما بنسحبش الفوكس من حقل تاني المستخدم بيكتب فيه،
+  /// وما بنعملش حاجة لو في دايلوج مفتوح فوق الشاشة.
+  void _handleGlobalFocusChange() {
+    _focusRestoreTimer?.cancel();
+    if (!mounted) return;
+    if (_searchFocusNode.hasFocus) return;
+    if (_isTypingInAnotherField) return;
+
+    _focusRestoreTimer = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      if (_searchFocusNode.hasFocus) return;
+      if (_isTypingInAnotherField) return;
+      // في دايلوج/شاشة مفتوحة فوقنا؟ سيبها في حالها
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      _searchFocusNode.requestFocus();
+    });
+  }
+
+  /// ✅ هل المستخدم واقف في حقل كتابة تاني (زي الخصم أو حقل جوه دايلوج)؟
+  bool get _isTypingInAnotherField {
+    final focusedContext = FocusManager.instance.primaryFocus?.context;
+    if (focusedContext == null) return false;
+    return focusedContext.findAncestorStateOfType<EditableTextState>() != null;
   }
 
   double get _subtotal => _cart.fold(0.0, (sum, item) => sum + (item.price * item.qty));
