@@ -84,7 +84,6 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
   List<PurchaseItem> _lines = [];
   final Map<int, int> _soldByLine = {};
   bool _isLoading = true;
-  bool _isSavingHeader = false;
   bool _hasChanges = false;
 
   // ===== وضع التعديل =====
@@ -182,42 +181,28 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
     return sold < 0 ? 0 : sold;
   }
 
-  // ==================== رأس الطلبية ====================
-  Future<void> _saveHeader() async {
-    final order = _order;
-    if (order == null || _isSavingHeader) return;
-
-    setState(() => _isSavingHeader = true);
-    try {
-      await widget.database.updatePurchase(
-        order.toCompanion(true).copyWith(
-          supplierName: drift.Value(_supplierController.text.trim()),
-          notes: drift.Value(
-            _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
-          ),
-        ),
-      );
-      if (!mounted) return;
-      setState(() {
-        _order = order.copyWith(
-          supplierName: _supplierController.text.trim(),
-          notes: drift.Value(
-            _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
-          ),
-        );
-        _hasChanges = true;
-        _isSavingHeader = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم حفظ بيانات الطلبية'), backgroundColor: Colors.green),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isSavingHeader = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('فشل الحفظ: $e'), backgroundColor: Colors.red),
-      );
-    }
+  /// ✅ عرض للقراءة فقط (المورد / الملاحظات) في صفحة العرض.
+  /// التعديل كله من صفحة التعديل وحدها.
+  Widget _readOnlyField({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    final text = value.trim();
+    return InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon),
+        border: const OutlineInputBorder(),
+        filled: true,
+        fillColor: Colors.white,
+        isDense: true,
+      ),
+      child: Text(
+        text.isEmpty ? '—' : text,
+        style: const TextStyle(fontSize: 14),
+      ),
+    );
   }
 
   // ==================== وضع التعديل ====================
@@ -768,10 +753,9 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                 ),
               ]
             : [
-                IconButton(
-                  tooltip: 'تعديل الطلبية',
-                  icon: const Icon(Icons.edit),
+                TextButton(
                   onPressed: order == null ? null : _startEditing,
+                  child: const Text('تعديل الطلبية'),
                 ),
                 TextButton.icon(
                   onPressed: order == null ? null : _printLabels,
@@ -829,47 +813,58 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                             ],
                           ),
                           const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _supplierController,
-                                  decoration: const InputDecoration(
-                                    labelText: 'المورد',
-                                    prefixIcon: Icon(Icons.local_shipping),
-                                    border: OutlineInputBorder(),
-                                    filled: true,
-                                    fillColor: Colors.white,
-                                    isDense: true,
+                          if (_editing)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _supplierController,
+                                    decoration: const InputDecoration(
+                                      labelText: 'المورد',
+                                      prefixIcon: Icon(Icons.local_shipping),
+                                      border: OutlineInputBorder(),
+                                      filled: true,
+                                      fillColor: Colors.white,
+                                      isDense: true,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: TextField(
-                                  controller: _notesController,
-                                  decoration: const InputDecoration(
-                                    labelText: 'ملاحظات',
-                                    prefixIcon: Icon(Icons.notes),
-                                    border: OutlineInputBorder(),
-                                    filled: true,
-                                    fillColor: Colors.white,
-                                    isDense: true,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _notesController,
+                                    decoration: const InputDecoration(
+                                      labelText: 'ملاحظات',
+                                      prefixIcon: Icon(Icons.notes),
+                                      border: OutlineInputBorder(),
+                                      filled: true,
+                                      fillColor: Colors.white,
+                                      isDense: true,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              if (!_editing)
-                                SizedBox(
-                                  height: 44,
-                                  child: ElevatedButton.icon(
-                                    onPressed: _isSavingHeader ? null : _saveHeader,
-                                    icon: const Icon(Icons.save),
-                                    label: const Text('حفظ'),
+                              ],
+                            )
+                          else
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _readOnlyField(
+                                    icon: Icons.local_shipping,
+                                    label: 'المورد',
+                                    value: order.supplierName,
                                   ),
                                 ),
-                            ],
-                          ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _readOnlyField(
+                                    icon: Icons.notes,
+                                    label: 'ملاحظات',
+                                    value: order.notes ?? '',
+                                  ),
+                                ),
+                              ],
+                            ),
                         ],
                       ),
                     ),
@@ -1112,12 +1107,6 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: 'تعديل الطلبية',
-                  icon: const Icon(Icons.edit, color: Colors.blue),
-                  onPressed: _startEditing,
                 ),
               ],
             ),
