@@ -89,13 +89,17 @@ class ThermalPrinter {
       final storePhone = prefs.getString('store_phone') ?? '';
       final additionalPhones = prefs.getStringList('store_phones_additional') ?? [];
       final taxRate = prefs.getDouble('tax_rate') ?? 0.0;
+      // ✅ إظهار رقم الفاتورة في الفاتورة المطبوعة (مقفول افتراضيًا)
+      final showInvoiceNumber =
+          prefs.getBool('show_invoice_number_on_receipt') ?? false;
 
       // Calculate tax amount
       final taxAmount = sale.subtotal * (taxRate / 100);
-      
-      // ✅ Get daily invoice number
-      final dailyInvoiceNumber = await database.getDailyInvoiceNumber(sale.id);
 
+      // ✅ رقم الفاتورة بيتجاب بس لو الإعداد مفتوح
+      final dailyInvoiceNumber =
+          showInvoiceNumber ? await database.getDailyInvoiceNumber(sale.id) : null;
+      
       // ✅ Calculate dynamic page height based on content
       final estimatedHeight = _calculatePageHeight(
         items.length,
@@ -270,15 +274,18 @@ class ThermalPrinter {
     );
   }
 
-  static pw.Widget _buildOrderInfo(Sale sale, int dailyInvoiceNumber, pw.Font ttf, pw.Font ttfBold) {
+  // ✅ رقم الفاتورة بيظهر في الفاتورة المطبوعة بس لو إعداد «إظهار رقم الفاتورة» مفتوح.
+  // الرقم نفسه موجود دايمًا جوه التطبيق (الفواتير، التفاصيل، المرتجعات).
+  static pw.Widget _buildOrderInfo(Sale sale, int? dailyInvoiceNumber, pw.Font ttf, pw.Font ttfBold) {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         // Order number - fontSize: 9, font: bold (✅ use daily number)
-        pw.Text(
-          'رقم: $dailyInvoiceNumber',
-          style: pw.TextStyle(font: ttfBold, fontSize: 9, fontWeight: pw.FontWeight.bold),
-        ),
+        if (dailyInvoiceNumber != null)
+          pw.Text(
+            'رقم: $dailyInvoiceNumber',
+            style: pw.TextStyle(font: ttfBold, fontSize: 9, fontWeight: pw.FontWeight.bold),
+          ),
 
         // Date - fontSize: 9, font: regular
         pw.Text(

@@ -22,6 +22,9 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
   
   bool _isLoading = true;
 
+  /// ✅ إظهار رقم الفاتورة في الفاتورة المطبوعة (مقفول افتراضيًا)
+  bool _showInvoiceNumber = false;
+
   @override
   void initState() {
     super.initState();
@@ -55,6 +58,7 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
       _addressController.text = prefs.getString('store_address') ?? '';
       _phoneController.text = prefs.getString('store_phone') ?? '';
       _taxController.text = (prefs.getDouble('tax_rate') ?? 0.0).toString();
+      _showInvoiceNumber = prefs.getBool('show_invoice_number_on_receipt') ?? false;
       _isLoading = false;
     });
   }
@@ -77,6 +81,9 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
     // Save tax
     final taxRate = double.tryParse(_taxController.text) ?? 0.0;
     await prefs.setDouble('tax_rate', taxRate);
+
+    // ✅ إظهار رقم الفاتورة في الفاتورة المطبوعة
+    await prefs.setBool('show_invoice_number_on_receipt', _showInvoiceNumber);
     
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -265,6 +272,24 @@ class _InvoiceSettingsPageState extends State<InvoiceSettingsPage> {
                           },
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // ✅ إظهار رقم الفاتورة في الفاتورة المطبوعة (مقفول افتراضيًا)
+                    Container(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey.shade300),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: SwitchListTile(
+                        value: _showInvoiceNumber,
+                        onChanged: (value) => setState(() => _showInvoiceNumber = value),
+                        title: const Text('إظهار رقم الفاتورة في الفاتورة المطبوعة'),
+                        subtitle: const Text(
+                          'مقفول افتراضيًا. رقم الفاتورة موجود دايمًا جوه التطبيق وفي البحث.',
+                        ),
+                        secondary: const Icon(Icons.receipt_long),
+                      ),
                     ),
                     const SizedBox(height: 32),
 
