@@ -1144,6 +1144,26 @@ class _InventoryScreenState extends State<InventoryScreen> {
           subtitle: 'الأصناف المعروضة: ${_items.length}',
         ),
         actions: [
+          // ✅ منتج جديد: الإجراء الأساسي للصفحة (الزرار الأحمر الوحيد)
+          AppBarPrimaryAction(
+            icon: Icons.add,
+            label: 'منتج جديد',
+            onPressed: () => _showItemDialog(),
+          ),
+          AppBarAction(
+            icon: Icons.refresh,
+            label: 'تحديث',
+            onPressed: () => _loadItems(refresh: true),
+          ),
+          // ✅ إظهار/إخفاء أسعار الشراء (رمز بسيط، ليس حماية)
+          CostAware(
+            builder: (context, visible) => AppBarAction(
+              icon: visible ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+              label: visible ? 'إخفاء أسعار الشراء' : 'أسعار الشراء',
+              onPressed: _toggleCostVisibility,
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm),
           // ✅ زر الترتيب
           PopupMenuButton<String>(
             tooltip: 'ترتيب',
@@ -1222,20 +1242,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 ],
               ),
             ),
-          ),
-          const SizedBox(width: AppSpace.sm),
-          // ✅ إظهار/إخفاء أسعار الشراء (رمز بسيط، ليس حماية)
-          CostAware(
-            builder: (context, visible) => AppBarAction(
-              icon: visible ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-              label: visible ? 'إخفاء أسعار الشراء' : 'أسعار الشراء',
-              onPressed: _toggleCostVisibility,
-            ),
-          ),
-          AppBarAction(
-            icon: Icons.refresh,
-            label: 'تحديث',
-            onPressed: () => _loadItems(refresh: true),
           ),
           const SizedBox(width: AppSpace.xl),
         ],
