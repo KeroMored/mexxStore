@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:win32/win32.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/design/app_components.dart';
+import '../../../../core/design/app_tokens.dart';
 import '../../../../core/utils/thermal_printer.dart' as thermal;
 
 class PosScreen extends StatefulWidget {
@@ -555,43 +557,36 @@ class _PosScreenState extends State<PosScreen> {
     });
     
     return Scaffold(
-          appBar: AppBar(
-            title: const Text('نقطة البيع'),
-            actions: [
-              if (_cart.isNotEmpty)
-                IconButton(
-                  icon: const Icon(Icons.clear_all),
-                  onPressed: _clearCart,
-                  tooltip: 'مسح السلة',
-                ),
-            ],
-          ),
-          body: Row(
-            children: [
-              Expanded(
+      appBar: AppBar(
+        title: const AppPageTitle(
+          title: 'نقطة البيع',
+          subtitle: 'امسح الباركود أو ابحث بالاسم لإضافة صنف',
+        ),
+        actions: [
+          if (_cart.isNotEmpty)
+            AppBarAction(
+              icon: Icons.clear_all,
+              label: 'مسح السلة',
+              onPressed: _clearCart,
+            ),
+          const SizedBox(width: AppSpace.xl),
+        ],
+      ),
+      body: Row(
+        children: [
+          // ==================== الأصناف والحساب ====================
+          Expanded(
             flex: 2,
             child: Column(
               children: [
                 // ✅ Search Box Only (at the top)
                 Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: TextField(
+                  padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.md),
+                  child: AppSearchField(
                     controller: _searchController,
                     focusNode: _searchFocusNode,
-                    decoration: InputDecoration(
-                      hintText: 'امسح الباركود أو ابحث عن صنف...', 
-                      prefixIcon: const Icon(Icons.qr_code_scanner),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                      suffixIcon: _searchController.text.isNotEmpty 
-                        ? IconButton(
-                            icon: const Icon(Icons.clear), 
-                            onPressed: () { 
-                              _searchController.clear(); 
-                              _searchItems(''); 
-                            }
-                          ) 
-                        : null,
-                    ),
+                    hint: 'امسح الباركود أو ابحث عن صنف...',
+                    icon: Icons.qr_code_scanner,
                     onChanged: _searchItems,
                     onSubmitted: (value) {
                       if (value.isNotEmpty) {
@@ -605,46 +600,125 @@ class _PosScreenState extends State<PosScreen> {
                       });
                     },
                     onTap: _switchToArabicKeyboard,
+                    trailing: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 20),
+                            onPressed: () {
+                              _searchController.clear();
+                              _searchItems('');
+                            },
+                          )
+                        : null,
                   ),
                 ),
-                
+
                 // ✅ Search Results / Product List (expanded to fill space)
                 Expanded(
-                  child: _isSearching
-                      ? const Center(child: CircularProgressIndicator())
-                      : _searchResults.isEmpty && _searchController.text.isNotEmpty
-                          ? const Center(child: Text('لا توجد نتائج'))
-                          : ListView.builder(
-                              itemCount: _searchResults.length,
-                              itemBuilder: (context, index) {
-                                final item = _searchResults[index];
-                                return Card(
-                                  margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                  child: ListTile(
-                                    leading: CircleAvatar(child: Text(item.name[0])),
-                                    title: Text(item.name),
-                                    subtitle: Text('الكود: ${item.code} | السعر: ${item.price.toStringAsFixed(2)} ج.م'),
-                                    trailing: Text('المخزون: ${item.stockQty}', style: TextStyle(color: item.stockQty > 0 ? Colors.green : Colors.red, fontWeight: FontWeight.bold)),
-                                    onTap: () => _addToCart(item),
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(AppSpace.lg, 0, AppSpace.lg, AppSpace.md),
+                    decoration: BoxDecoration(
+                      color: AppPalette.surface,
+                      borderRadius: AppRadius.mdAll,
+                      border: Border.all(color: AppPalette.border),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: _isSearching
+                        ? const Center(child: CircularProgressIndicator())
+                        : _searchResults.isEmpty && _searchController.text.isNotEmpty
+                            ? const AppEmptyState(
+                                icon: Icons.search_off,
+                                title: 'لا توجد نتائج',
+                                subtitle: 'تأكد من الكود أو الاسم وجرب مرة أخرى.',
+                              )
+                            : _searchResults.isEmpty
+                                ? const AppEmptyState(
+                                    icon: Icons.qr_code_scanner,
+                                    title: 'ابدأ بمسح الباركود',
+                                    subtitle: 'أو اكتب اسم الصنف في شريط البحث بالأعلى.',
+                                  )
+                                : ListView.separated(
+                                    padding: EdgeInsets.zero,
+                                    itemCount: _searchResults.length,
+                                    separatorBuilder: (_, __) => const Divider(height: 1, color: AppPalette.border),
+                                    itemBuilder: (context, index) {
+                                      final item = _searchResults[index];
+                                      final outOfStock = item.stockQty <= 0;
+                                      return Material(
+                                        color: Colors.transparent,
+                                        child: InkWell(
+                                          hoverColor: AppPalette.hover,
+                                          onTap: () => _addToCart(item),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.md),
+                                            child: Row(
+                                              children: [
+                                                Container(
+                                                  width: 30,
+                                                  height: 30,
+                                                  alignment: Alignment.center,
+                                                  decoration: BoxDecoration(
+                                                    color: AppPalette.brandTint,
+                                                    borderRadius: BorderRadius.circular(8),
+                                                  ),
+                                                  child: Text(
+                                                    item.name.trim().isEmpty ? '؟' : item.name.trim().characters.first,
+                                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppPalette.brandDeep),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: AppSpace.md),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(
+                                                        item.name,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppPalette.ink),
+                                                      ),
+                                                      Text(
+                                                        'الكود: ${item.code}',
+                                                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppPalette.muted),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                SizedBox(
+                                                  width: 110,
+                                                  child: Text(
+                                                    '${item.price.toStringAsFixed(2)} ج.م',
+                                                    style: AppText.number,
+                                                  ),
+                                                ),
+                                                AppBadge(
+                                                  label: '${item.stockQty}',
+                                                  icon: Icons.inventory_2_outlined,
+                                                  tone: outOfStock
+                                                      ? AppBadgeTone.danger
+                                                      : item.stockQty <= 10
+                                                          ? AppBadgeTone.warning
+                                                          : AppBadgeTone.success,
+                                                ),
+                                                const SizedBox(width: AppSpace.md),
+                                                const Icon(Icons.add_circle, size: 20, color: AppPalette.brand),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   ),
-                                );
-                              },
-                            ),
+                  ),
                 ),
-                
-                // ✅ جزء الحساب منقول هنا (في الناحية اليسار)
+
+                // ✅ جزء الحساب (أسفل قائمة الأصناف)
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  margin: const EdgeInsets.fromLTRB(AppSpace.lg, 0, AppSpace.lg, AppSpace.lg),
+                  padding: const EdgeInsets.all(AppSpace.lg),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.grey.withValues(alpha: 0.3),
-                        spreadRadius: 1,
-                        blurRadius: 5,
-                        offset: const Offset(0, -2),
-                      )
-                    ],
+                    color: AppPalette.surface,
+                    borderRadius: AppRadius.mdAll,
+                    border: Border.all(color: AppPalette.border),
                   ),
                   child: Column(
                     children: [
@@ -653,10 +727,8 @@ class _PosScreenState extends State<PosScreen> {
                         controller: _discountController,
                         decoration: const InputDecoration(
                           labelText: 'الخصم',
-                          border: OutlineInputBorder(),
-                          isDense: true,
                           suffixText: 'ج.م',
-                          prefixIcon: Icon(Icons.discount),
+                          prefixIcon: Icon(Icons.discount_outlined, size: 20),
                         ),
                         keyboardType: TextInputType.number,
                         inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}'))],
@@ -670,71 +742,77 @@ class _PosScreenState extends State<PosScreen> {
                           });
                         },
                       ),
-                      
-                      const SizedBox(height: 12),
-                      
+
+                      const SizedBox(height: AppSpace.md),
+
                       // Calculations
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('المجموع الفرعي:', style: TextStyle(fontSize: 14)),
-                          Text('${_subtotal.toStringAsFixed(2)} ج.م', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                          const Text('المجموع الفرعي', style: AppText.muted),
+                          Text('${_subtotal.toStringAsFixed(2)} ج.م', style: AppText.number),
                         ],
                       ),
                       const SizedBox(height: 6),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('الخصم:', style: TextStyle(fontSize: 14)),
-                          Text('-${_discount.toStringAsFixed(2)} ج.م', style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 14)),
+                          const Text('الخصم', style: AppText.muted),
+                          Text(
+                            '-${_discount.toStringAsFixed(2)} ج.م',
+                            style: AppText.number.copyWith(color: AppPalette.danger),
+                          ),
                         ],
                       ),
-                      const Divider(height: 16),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: AppSpace.sm),
+                        child: Divider(height: 1),
+                      ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('الإجمالي:', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                          Text('${_total.toStringAsFixed(2)} ج.م', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Theme.of(context).primaryColor)),
+                          const Text(
+                            'الإجمالي',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppPalette.ink),
+                          ),
+                          Text(
+                            '${_total.toStringAsFixed(2)} ج.م',
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: AppPalette.brandDeep,
+                            ),
+                          ),
                         ],
                       ),
-                      
-                      const SizedBox(height: 16),
-                      
+
+                      const SizedBox(height: AppSpace.lg),
+
                       // Action Buttons
                       Row(
                         children: [
                           Expanded(
                             child: SizedBox(
-                              height: 50,
+                              height: 48,
                               child: ElevatedButton.icon(
                                 onPressed: _cart.isEmpty || _isProcessingSale ? null : () => _completeSaleWithPrint(),
-                                icon: const Icon(Icons.print, size: 22),
-                                label: const Text(
-                                  'طباعة فاتورة',
-                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                                ),
+                                icon: const Icon(Icons.print, size: 20),
+                                label: const Text('طباعة فاتورة', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.green,
+                                  backgroundColor: AppPalette.success,
                                   foregroundColor: Colors.white,
                                 ),
                               ),
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: AppSpace.md),
                           Expanded(
                             child: SizedBox(
-                              height: 50,
-                              child: ElevatedButton.icon(
+                              height: 48,
+                              child: OutlinedButton.icon(
                                 onPressed: _cart.isEmpty || _isProcessingSale ? null : () => _completeSaleWithoutPrint(),
-                                icon: const Icon(Icons.check_circle, size: 22),
-                                label: const Text(
-                                  'بدون فاتورة',
-                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.orange,
-                                  foregroundColor: Colors.white,
-                                ),
+                                icon: const Icon(Icons.check_circle_outline, size: 20),
+                                label: const Text('بدون فاتورة', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                               ),
                             ),
                           ),
@@ -746,67 +824,121 @@ class _PosScreenState extends State<PosScreen> {
               ],
             ),
           ),
+
+          // ==================== السلة ====================
           Expanded(
             flex: 1,
             child: Container(
-              decoration: BoxDecoration(color: Colors.grey[100], border: Border(left: BorderSide(color: Colors.grey[300]!))),
+              margin: const EdgeInsets.only(top: AppSpace.lg, bottom: AppSpace.lg, left: AppSpace.lg),
+              decoration: BoxDecoration(
+                color: AppPalette.surface,
+                borderRadius: AppRadius.mdAll,
+                border: Border.all(color: AppPalette.border),
+              ),
+              clipBehavior: Clip.antiAlias,
               child: Column(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(16), color: Theme.of(context).primaryColor,
-                    child: Row(children: [const Icon(Icons.shopping_cart, color: Colors.white), const SizedBox(width: 8), Text('السلة (${_cart.length})', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold))]),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.md),
+                    decoration: const BoxDecoration(
+                      color: AppPalette.surfaceSoft,
+                      border: Border(bottom: BorderSide(color: AppPalette.border)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.shopping_cart_outlined, size: 18, color: AppPalette.inkSoft),
+                        const SizedBox(width: AppSpace.sm),
+                        const Text(
+                          'السلة',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppPalette.ink),
+                        ),
+                        const Spacer(),
+                        AppBadge(label: '${_cart.length}', tone: AppBadgeTone.brand),
+                      ],
+                    ),
                   ),
                   Expanded(
                     child: _cart.isEmpty
-                        ? const Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.shopping_cart_outlined, size: 64, color: Colors.grey), SizedBox(height: 8), Text('السلة فارغة', style: TextStyle(color: Colors.grey))]))
+                        ? const AppEmptyState(
+                            icon: Icons.shopping_cart_outlined,
+                            title: 'السلة فارغة',
+                            subtitle: 'أضف صنفاً من القائمة ليبدأ الحساب.',
+                          )
                         : ListView.builder(
+                            padding: const EdgeInsets.all(AppSpace.sm),
                             itemCount: _cart.length,
                             itemBuilder: (context, index) {
                               final cartItem = _cart[index];
                               return GestureDetector(
                                 onDoubleTap: () => _editCartItemPrice(index),
-                                child: Card(
-                                  margin: const EdgeInsets.all(8),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(8.0),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Expanded(child: Text(cartItem.name, style: const TextStyle(fontWeight: FontWeight.bold))), IconButton(icon: const Icon(Icons.delete, color: Colors.red, size: 20), onPressed: () => _removeFromCart(index))]),
-                                        Text('السعر: ${cartItem.price.toStringAsFixed(2)} ج.م', style: TextStyle(color: Colors.grey[600], fontSize: 12)),
-                                        const SizedBox(height: 8),
-                                        Row(
-                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            Row(children: [
-                                              IconButton(icon: const Icon(Icons.remove), onPressed: () => _updateCartQty(index, cartItem.qty - 1), style: IconButton.styleFrom(backgroundColor: Colors.grey[300], padding: EdgeInsets.zero, minimumSize: const Size(32, 32))),
-                                              // ✅ Make quantity clickable
-                                              InkWell(
-                                                onTap: () => _showQuantityDialog(index),
-                                                child: Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                                  decoration: BoxDecoration(
-                                                    color: Colors.blue[50],
-                                                    borderRadius: BorderRadius.circular(8),
-                                                    border: Border.all(color: Colors.blue[200]!, width: 1),
-                                                  ),
-                                                  child: Text(
-                                                    '${cartItem.qty}',
-                                                    style: TextStyle(
-                                                      fontSize: 16,
-                                                      fontWeight: FontWeight.bold,
-                                                      color: Colors.blue[700],
-                                                    ),
-                                                  ),
-                                                ),
+                                child: Container(
+                                  margin: const EdgeInsets.only(bottom: AppSpace.sm),
+                                  padding: const EdgeInsets.all(AppSpace.md),
+                                  decoration: BoxDecoration(
+                                    color: AppPalette.surface,
+                                    borderRadius: AppRadius.smAll,
+                                    border: Border.all(color: AppPalette.border),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              cartItem.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppPalette.ink),
+                                            ),
+                                          ),
+                                          IconButton(
+                                            icon: const Icon(Icons.delete_outline, color: AppPalette.danger, size: 18),
+                                            visualDensity: VisualDensity.compact,
+                                            onPressed: () => _removeFromCart(index),
+                                          ),
+                                        ],
+                                      ),
+                                      Text(
+                                        'السعر: ${cartItem.price.toStringAsFixed(2)} ج.م',
+                                        style: AppText.muted,
+                                      ),
+                                      const SizedBox(height: AppSpace.sm),
+                                      Row(
+                                        children: [
+                                          _qtyButton(
+                                            icon: Icons.remove,
+                                            onTap: () => _updateCartQty(index, cartItem.qty - 1),
+                                            filled: false,
+                                          ),
+                                          InkWell(
+                                            onTap: () => _showQuantityDialog(index),
+                                            borderRadius: AppRadius.smAll,
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: 6),
+                                              decoration: BoxDecoration(
+                                                color: AppPalette.brandTint,
+                                                borderRadius: AppRadius.smAll,
                                               ),
-                                              IconButton(icon: const Icon(Icons.add), onPressed: () => _updateCartQty(index, cartItem.qty + 1), style: IconButton.styleFrom(backgroundColor: Theme.of(context).primaryColor, foregroundColor: Colors.white, padding: EdgeInsets.zero, minimumSize: const Size(32, 32))),
-                                            ]),
-                                            Text('${(cartItem.price * cartItem.qty).toStringAsFixed(2)} ج.م', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
+                                              child: Text(
+                                                '${cartItem.qty}',
+                                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppPalette.brandDeep),
+                                              ),
+                                            ),
+                                          ),
+                                          _qtyButton(
+                                            icon: Icons.add,
+                                            onTap: () => _updateCartQty(index, cartItem.qty + 1),
+                                            filled: true,
+                                          ),
+                                          const Spacer(),
+                                          Text(
+                                            '${(cartItem.price * cartItem.qty).toStringAsFixed(2)} ج.م',
+                                            style: AppText.number.copyWith(fontSize: 14.5),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ),
                                 ),
                               );
@@ -818,6 +950,26 @@ class _PosScreenState extends State<PosScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// ✅ زر صغير للكمية داخل السلة
+  Widget _qtyButton({required IconData icon, required VoidCallback onTap, required bool filled}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
+      child: Material(
+        color: filled ? AppPalette.brand : AppPalette.surfaceSoft,
+        borderRadius: AppRadius.smAll,
+        child: InkWell(
+          borderRadius: AppRadius.smAll,
+          onTap: onTap,
+          child: SizedBox(
+            width: 30,
+            height: 30,
+            child: Icon(icon, size: 16, color: filled ? Colors.white : AppPalette.inkSoft),
+          ),
+        ),
       ),
     );
   }

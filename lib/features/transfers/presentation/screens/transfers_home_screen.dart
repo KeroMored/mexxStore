@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/design/app_components.dart';
+import '../../../../core/design/app_tokens.dart';
 import 'shop_ledger_screen.dart';
 import 'shops_screen.dart';
 import 'transfer_screen.dart';
@@ -117,42 +119,42 @@ class _TransfersHomeScreenState extends State<TransfersHomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('صادر ووارد'),
+        title: const AppPageTitle(
+          title: 'صادر ووارد',
+          subtitle: 'حركة البضاعة بين المحلات',
+        ),
         actions: [
-          IconButton(
-            tooltip: 'المحلات',
-            icon: const Icon(Icons.store),
+          AppBarAction(
+            icon: Icons.store_outlined,
+            label: 'المحلات',
             onPressed: _openShops,
           ),
-          IconButton(
-            tooltip: 'تحديث',
-            icon: const Icon(Icons.refresh),
+          AppBarAction(
+            icon: Icons.refresh,
+            label: 'تحديث',
             onPressed: _load,
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: ElevatedButton.icon(
-              onPressed: () => _openTransfer('out'),
-              icon: const Icon(Icons.north_east),
-              label: const Text('صادر'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.orange.shade800,
-                foregroundColor: Colors.white,
-              ),
+          const SizedBox(width: AppSpace.sm),
+          ElevatedButton.icon(
+            onPressed: () => _openTransfer('out'),
+            icon: const Icon(Icons.north_east, size: 18),
+            label: const Text('تحويل صادر'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppPalette.warning,
+              foregroundColor: Colors.white,
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ElevatedButton.icon(
-              onPressed: () => _openTransfer('in'),
-              icon: const Icon(Icons.south_west),
-              label: const Text('وارد'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green,
-                foregroundColor: Colors.white,
-              ),
+          const SizedBox(width: AppSpace.sm),
+          ElevatedButton.icon(
+            onPressed: () => _openTransfer('in'),
+            icon: const Icon(Icons.south_west, size: 18),
+            label: const Text('تحويل وارد'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppPalette.success,
+              foregroundColor: Colors.white,
             ),
           ),
+          const SizedBox(width: AppSpace.xl),
         ],
       ),
       body: _isLoading

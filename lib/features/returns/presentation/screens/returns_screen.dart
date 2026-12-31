@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:win32/win32.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/design/app_components.dart';
+import '../../../../core/design/app_tokens.dart';
 import '../../../../core/utils/validation_helper.dart';
 import 'returns_archive_screen.dart';
 
@@ -539,11 +541,15 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('المرتجعات'),
+        title: const AppPageTitle(
+          title: 'المرتجعات',
+          subtitle: 'ابحث عن صنف لإرجاعه من الفاتورة',
+        ),
         actions: [
           // ✅ زر سجل المرتجعات
-          IconButton(
-            icon: const Icon(Icons.history),
+          AppBarAction(
+            icon: Icons.history,
+            label: 'سجل المرتجعات',
             onPressed: () {
               Navigator.push(
                 context,
@@ -554,14 +560,14 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                 ),
               );
             },
-            tooltip: 'سجل المرتجعات',
           ),
           if (_returnCart.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.delete_sweep),
+            AppBarAction(
+              icon: Icons.delete_sweep,
+              label: 'مسح الكل',
               onPressed: _clearCart,
-              tooltip: 'مسح الكل',
             ),
+          const SizedBox(width: AppSpace.xl),
         ],
       ),
       body: Row(
@@ -570,18 +576,22 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
           Expanded(
             flex: 2,
             child: Container(
+              margin: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, 0, AppSpace.lg),
               decoration: BoxDecoration(
-                color: Colors.grey[100],
-                border: Border(
-                  right: BorderSide(color: Colors.grey[300]!),
-                ),
+                color: AppPalette.surface,
+                borderRadius: AppRadius.mdAll,
+                border: Border.all(color: AppPalette.border),
               ),
+              clipBehavior: Clip.antiAlias,
               child: Column(
                 children: [
                   // Summary Header
                   Container(
-                    padding: const EdgeInsets.all(16),
-                    color: Colors.red[50],
+                    padding: const EdgeInsets.all(AppSpace.lg),
+                    decoration: const BoxDecoration(
+                      color: AppPalette.surfaceSoft,
+                      border: Border(bottom: BorderSide(color: AppPalette.border)),
+                    ),
                     child: Column(
                       children: [
                         const Row(
@@ -607,16 +617,27 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
-                                'المبلغ المسترد:',
-                                style: TextStyle(fontSize: 16),
+                              const Flexible(
+                                child: Text(
+                                  'المبلغ المسترد:',
+                                  style: TextStyle(fontSize: 15),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                              Text(
-                                '${_totalRefund.toStringAsFixed(2)} ج.م',
-                                style: const TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.red,
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: Text(
+                                    '${_totalRefund.toStringAsFixed(2)} ج.م',
+                                    style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.red,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -746,40 +767,24 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
             child: Column(
               children: [
                 // Search Box
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 4,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: TextField(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.md),
+                  child: AppSearchField(
                     controller: _searchController,
                     focusNode: _searchFocus,
-                    decoration: InputDecoration(
-                      hintText: 'ابحث بالاسم أو الكود أو امسح الباركود...',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchController.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                _searchController.clear();
-                                _searchResults = [];
-                                setState(() {});
-                              },
-                            )
-                          : null,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
+                    hint: 'ابحث بالاسم أو الكود أو امسح الباركود...',
                     onChanged: _searchItem,
                     onSubmitted: _searchItem,
+                    trailing: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 20),
+                            onPressed: () {
+                              _searchController.clear();
+                              _searchResults = [];
+                              setState(() {});
+                            },
+                          )
+                        : null,
                   ),
                 ),
 

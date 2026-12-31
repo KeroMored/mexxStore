@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'core/design/app_shell.dart';
+import 'core/utils/dialog_utils.dart';
 import 'core/database/app_database.dart';
 import 'core/services/auth_service.dart';
 import 'core/services/backup_service.dart';
@@ -63,47 +65,61 @@ class _MainAppState extends State<MainApp> {
       ),
     ];
 
-    return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.point_of_sale_outlined),
-            selectedIcon: Icon(Icons.point_of_sale),
-            label: 'نقطة البيع',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2),
-            label: 'المخزن',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.archive_outlined),
-            selectedIcon: Icon(Icons.archive),
-            label: 'الأرشيف',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.assignment_return_outlined),
-            selectedIcon: Icon(Icons.assignment_return),
-            label: 'المرتجعات',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.swap_horiz_outlined),
-            selectedIcon: Icon(Icons.swap_horiz),
-            label: 'صادر ووارد',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'الإعدادات',
-          ),
-        ],
-        onDestinationSelected: (i) => _onDestinationSelected(i),
-      ),
+    return AppShell(
+      selectedIndex: _index,
+      onSelect: _onDestinationSelected,
+      userName: widget.currentUser.fullName,
+      userRole: _roleLabel(widget.currentUser.role),
+      destinations: const [
+        AppDestination(
+          label: 'نقطة البيع',
+          icon: Icons.point_of_sale_outlined,
+          selectedIcon: Icons.point_of_sale,
+        ),
+        AppDestination(
+          label: 'المخزن',
+          icon: Icons.inventory_2_outlined,
+          selectedIcon: Icons.inventory_2,
+        ),
+        AppDestination(
+          label: 'الأرشيف',
+          icon: Icons.archive_outlined,
+          selectedIcon: Icons.archive,
+        ),
+        AppDestination(
+          label: 'المرتجعات',
+          icon: Icons.assignment_return_outlined,
+          selectedIcon: Icons.assignment_return,
+        ),
+        AppDestination(
+          label: 'صادر ووارد',
+          icon: Icons.swap_horiz_outlined,
+          selectedIcon: Icons.swap_horiz,
+        ),
+        AppDestination(
+          label: 'الإعدادات',
+          icon: Icons.settings_outlined,
+          selectedIcon: Icons.settings,
+        ),
+      ],
+      child: IndexedStack(index: _index, children: pages),
     );
   }
-  
+
+  /// ✅ اسم الدور بالعربية كما يظهر أسفل الشريط الجانبي
+  String _roleLabel(String role) {
+    switch (role) {
+      case 'admin':
+        return 'مدير النظام';
+      case 'manager':
+        return 'مدير';
+      case 'cashier':
+        return 'كاشير';
+      default:
+        return role;
+    }
+  }
+
   // ✅ دالة جديدة للتحقق من الباسورد قبل فتح الأرشيف
   Future<void> _onDestinationSelected(int index) async {
     // إذا كان الأرشيف (index 2)، اطلب الباسورد
@@ -119,9 +135,10 @@ class _MainAppState extends State<MainApp> {
   
   Future<bool> _showPasswordDialog() async {
     final passwordController = TextEditingController();
-    
-    final result = await showDialog<bool>(
+
+    final result = await showOwnedDialog<bool>(
       context: context,
+      controllers: [passwordController],
       barrierDismissible: false,
       builder: (context) => AlertDialog(
         title: const Row(

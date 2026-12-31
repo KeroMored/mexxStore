@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:win32/win32.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/design/app_components.dart';
+import '../../../../core/design/app_tokens.dart';
 import '../../../../core/utils/dialog_utils.dart';
 import '../../../../core/utils/label_printer.dart';
 import 'new_purchase_order_screen.dart';
@@ -1124,11 +1126,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('المخزن'),
+        title: AppPageTitle(
+          title: 'المخزن',
+          subtitle: 'الأصناف المعروضة: ${_items.length}',
+        ),
         actions: [
           // ✅ زر الترتيب
           PopupMenuButton<String>(
-            icon: const Icon(Icons.sort),
             tooltip: 'ترتيب',
             onSelected: (value) => _changeSortOrder(value),
             itemBuilder: (context) => [
@@ -1137,9 +1141,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 child: Row(
                   children: [
                     Icon(
-                      _sortBy == 'name' 
-                        ? (_sortAscending ? Icons.arrow_upward : Icons.arrow_downward)
-                        : Icons.sort_by_alpha,
+                      _sortBy == 'name'
+                          ? (_sortAscending ? Icons.arrow_upward : Icons.arrow_downward)
+                          : Icons.sort_by_alpha,
                       size: 20,
                     ),
                     const SizedBox(width: 8),
@@ -1157,9 +1161,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 child: Row(
                   children: [
                     Icon(
-                      _sortBy == 'price' 
-                        ? (_sortAscending ? Icons.arrow_upward : Icons.arrow_downward)
-                        : Icons.attach_money,
+                      _sortBy == 'price'
+                          ? (_sortAscending ? Icons.arrow_upward : Icons.arrow_downward)
+                          : Icons.attach_money,
                       size: 20,
                     ),
                     const SizedBox(width: 8),
@@ -1177,9 +1181,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 child: Row(
                   children: [
                     Icon(
-                      _sortBy == 'stockQty' 
-                        ? (_sortAscending ? Icons.arrow_upward : Icons.arrow_downward)
-                        : Icons.inventory,
+                      _sortBy == 'stockQty'
+                          ? (_sortAscending ? Icons.arrow_upward : Icons.arrow_downward)
+                          : Icons.inventory,
                       size: 20,
                     ),
                     const SizedBox(width: 8),
@@ -1193,95 +1197,134 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 ),
               ),
             ],
-          ),
-          IconButton(
-            icon: const Icon(Icons.receipt_long),
-            onPressed: _openPurchaseOrders,
-            tooltip: 'الطلبيات',
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: ElevatedButton.icon(
-              // ✅ زر الإضافة أصبح: تسجيل بضاعة واردة (طلبية)
-              onPressed: _openNewPurchaseOrder,
-              icon: const Icon(Icons.add),
-              label: const Text('طلبية جديدة'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).primaryColor,
-                foregroundColor: Colors.white,
+            child: Container(
+              height: 34,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+              decoration: BoxDecoration(
+                borderRadius: AppRadius.smAll,
+                border: Border.all(color: AppPalette.border),
+                color: AppPalette.surface,
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.sort, size: 17, color: AppPalette.inkSoft),
+                  SizedBox(width: 6),
+                  Text('ترتيب', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppPalette.inkSoft)),
+                  SizedBox(width: 2),
+                  Icon(Icons.expand_more, size: 16, color: AppPalette.muted),
+                ],
               ),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () => _loadItems(refresh: true),
-            tooltip: 'تحديث',
+          const SizedBox(width: AppSpace.sm),
+          AppBarAction(
+            icon: Icons.receipt_long,
+            label: 'الطلبيات',
+            onPressed: _openPurchaseOrders,
           ),
+          AppBarAction(
+            icon: Icons.refresh,
+            label: 'تحديث',
+            onPressed: () => _loadItems(refresh: true),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          AppBarPrimaryAction(
+            // ✅ زر الإضافة أصبح: تسجيل بضاعة واردة (طلبية)
+            icon: Icons.add,
+            label: 'طلبية جديدة',
+            onPressed: _openNewPurchaseOrder,
+          ),
+          const SizedBox(width: AppSpace.xl),
         ],
       ),
       body: Column(
         children: [
+          // ===== شريط الأدوات =====
           Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'ابحث بالكود أو الاسم (Enter للبحث الدقيق)...',
-                prefixIcon: const Icon(Icons.search),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.add_circle, color: Colors.green),
-                            onPressed: () {
-                              final code = _searchController.text.trim();
-                              if (code.isNotEmpty) {
-                                _searchAndAddIfNotFound(code);
-                              }
-                            },
-                            tooltip: 'إضافة منتج بهذا الكود',
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.clear),
-                            onPressed: () {
-                              _searchController.clear();
-                              _loadItems(refresh: true);
-                            },
-                          ),
-                        ],
-                      )
-                    : null,
-              ),
-              onTap: _switchToArabicKeyboard, // ✅ Switch to Arabic on tap
-              onChanged: (query) {
-                if (query.isEmpty || query.length >= 2) {
-                  _searchItems(query);
-                }
-              },
-              onSubmitted: (query) {
-                // عند الضغط على Enter - البحث الدقيق بالكود
-                final code = query.trim();
-                if (code.isNotEmpty) {
-                  _searchAndAddIfNotFound(code);
-                }
-              },
+            padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.md),
+            child: Row(
+              children: [
+                Expanded(
+                  child: AppSearchField(
+                    controller: _searchController,
+                    hint: 'ابحث بالكود أو الاسم (Enter للبحث الدقيق)...',
+                    onTap: _switchToArabicKeyboard, // ✅ Switch to Arabic on tap
+                    onChanged: (query) {
+                      if (query.isEmpty || query.length >= 2) {
+                        _searchItems(query);
+                      }
+                    },
+                    onSubmitted: (query) {
+                      // عند الضغط على Enter - البحث الدقيق بالكود
+                      final code = query.trim();
+                      if (code.isNotEmpty) {
+                        _searchAndAddIfNotFound(code);
+                      }
+                    },
+                    trailing: _searchController.text.isNotEmpty
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.add_circle, color: AppPalette.success, size: 20),
+                                onPressed: () {
+                                  final code = _searchController.text.trim();
+                                  if (code.isNotEmpty) {
+                                    _searchAndAddIfNotFound(code);
+                                  }
+                                },
+                                tooltip: 'إضافة منتج بهذا الكود',
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.clear, size: 20),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  _loadItems(refresh: true);
+                                },
+                              ),
+                            ],
+                          )
+                        : null,
+                  ),
+                ),
+                const SizedBox(width: AppSpace.md),
+                AppStat(
+                  icon: Icons.inventory_2_outlined,
+                  label: 'أصناف معروضة',
+                  value: '${_items.length}',
+                ),
+                const SizedBox(width: AppSpace.sm),
+                AppStat(
+                  icon: Icons.warning_amber_rounded,
+                  label: 'قاربت النفاد',
+                  value: '${_items.where((i) => i.stockQty <= 10).length}',
+                  accent: AppPalette.warning,
+                ),
+              ],
             ),
           ),
+
+          // ===== رأس الجدول =====
+          const AppTableHeader(
+            cells: [
+              Expanded(flex: 4, child: Text('الصنف', style: AppText.tableHeader)),
+              SizedBox(width: 118, child: Text('الكود', style: AppText.tableHeader)),
+              SizedBox(width: 132, child: Text('اللون / المقاس', style: AppText.tableHeader)),
+              SizedBox(width: 108, child: Text('السعر', style: AppText.tableHeader)),
+              SizedBox(width: 100, child: Text('المخزون', style: AppText.tableHeader)),
+              SizedBox(width: 40, child: SizedBox.shrink()),
+            ],
+          ),
+
+          // ===== القائمة =====
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => _loadItems(refresh: true),
               child: _items.isEmpty && !_isLoading
-                  ? const Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.inventory_2, size: 64, color: Colors.grey),
-                          SizedBox(height: 8),
-                          Text('لا توجد أصناف', style: TextStyle(color: Colors.grey)),
-                        ],
-                      ),
+                  ? const AppEmptyState(
+                      icon: Icons.inventory_2_outlined,
+                      title: 'لا توجد أصناف',
+                      subtitle: 'سجّل طلبية جديدة أو ابحث بكود صنف لإضافته.',
                     )
                   : ListView.builder(
                       controller: _scrollController,
@@ -1307,100 +1350,162 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   Widget _buildItemCard(Item item) {
     final hasBundle = item.bundleBarcode != null && item.bundleBarcode!.isNotEmpty;
-    
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: ListTile(
-        leading: CircleAvatar(
-          child: hasBundle
-              ? const Icon(Icons.card_giftcard, size: 20)
-              : Text(item.name[0]),
-          backgroundColor: hasBundle ? Colors.orange : null,
-        ),
-        title: Text(item.name),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('الكود: ${item.code} | السعر: ${item.price.toStringAsFixed(2)} ج.م'),
-            // ✅ Show color and size if available
-            if (item.color != null || item.size != null) ...[
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  if (item.color != null) ...[
-                    Icon(Icons.palette, size: 14, color: Colors.purple.shade400),
-                    const SizedBox(width: 4),
-                    Text(
-                      item.color!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.purple.shade700,
-                        fontWeight: FontWeight.w500,
+    final hasVariant = (item.color ?? '').trim().isNotEmpty || (item.size ?? '').trim().isNotEmpty;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _showItemDialog(item: item),
+        hoverColor: AppPalette.hover,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.sm),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: AppPalette.border)),
+          ),
+          child: Row(
+            children: [
+              // ===== الصنف =====
+              Expanded(
+                flex: 4,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: hasBundle ? AppPalette.warningTint : AppPalette.brandTint,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: hasBundle
+                          ? const Icon(Icons.card_giftcard, size: 16, color: AppPalette.warning)
+                          : Text(
+                              item.name.trim().isEmpty ? '؟' : item.name.trim().characters.first,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: AppPalette.brandDeep,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(width: AppSpace.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppPalette.ink,
+                            ),
+                          ),
+                          if (hasBundle)
+                            Text(
+                              'عرض: ${item.bundleQty} قطع ب ${item.bundlePrice?.toStringAsFixed(2) ?? '-'} ج.م',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: AppPalette.warning,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ],
-                  if (item.color != null && item.size != null)
-                    const SizedBox(width: 12),
-                  if (item.size != null) ...[
-                    Icon(Icons.straighten, size: 14, color: Colors.orange.shade400),
-                    const SizedBox(width: 4),
-                    Text(
-                      item.size!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.orange.shade700,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-            if (hasBundle) ...[
-              const SizedBox(height: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: Colors.orange.shade200),
                 ),
+              ),
+
+              // ===== الكود =====
+              SizedBox(
+                width: 118,
                 child: Text(
-                  '🎁 عرض: ${item.bundleQty} قطع ب ${item.bundlePrice?.toStringAsFixed(2)} ج.م',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.orange.shade900,
-                    fontWeight: FontWeight.bold,
+                  item.code,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppPalette.muted,
                   ),
                 ),
               ),
+
+              // ===== اللون / المقاس =====
+              SizedBox(
+                width: 132,
+                child: hasVariant
+                    ? Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          if ((item.color ?? '').trim().isNotEmpty)
+                            AppBadge(
+                              label: item.color!.trim(),
+                              tone: AppBadgeTone.info,
+                              icon: Icons.palette_outlined,
+                            ),
+                          if ((item.size ?? '').trim().isNotEmpty)
+                            AppBadge(
+                              label: item.size!.trim(),
+                              tone: AppBadgeTone.neutral,
+                              icon: Icons.straighten,
+                            ),
+                        ],
+                      )
+                    : const Text('—', style: AppText.muted),
+              ),
+
+              // ===== السعر =====
+              SizedBox(
+                width: 108,
+                child: Text(
+                  '${item.price.toStringAsFixed(2)} ج.م',
+                  style: AppText.number,
+                ),
+              ),
+
+              // ===== المخزون =====
+              SizedBox(
+                width: 100,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AppBadge(
+                    label: '${item.stockQty}',
+                    icon: Icons.inventory_2_outlined,
+                    tone: item.stockQty > 10
+                        ? AppBadgeTone.success
+                        : item.stockQty > 0
+                            ? AppBadgeTone.warning
+                            : AppBadgeTone.danger,
+                  ),
+                ),
+              ),
+
+              // ===== الإجراءات =====
+              SizedBox(
+                width: 40,
+                child: PopupMenuButton(
+                  tooltip: 'خيارات',
+                  icon: const Icon(Icons.more_vert, size: 18),
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit, size: 20), SizedBox(width: 8), Text('تعديل')])),
+                    const PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete, size: 20, color: Colors.red), SizedBox(width: 8), Text('حذف', style: TextStyle(color: Colors.red))])),
+                  ],
+                  onSelected: (value) {
+                    if (value == 'edit') _showItemDialog(item: item);
+                    if (value == 'delete') _deleteItem(item);
+                  },
+                ),
+              ),
             ],
-          ],
-        ),
-        onTap: () => _showItemDialog(item: item),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text('المخزون', style: TextStyle(fontSize: 10, color: Colors.grey[600])),
-                Text('${item.stockQty}', style: TextStyle(fontWeight: FontWeight.bold, color: item.stockQty > 10 ? Colors.green : item.stockQty > 0 ? Colors.orange : Colors.red)),
-              ],
-            ),
-            const SizedBox(width: 8),
-            PopupMenuButton(
-              itemBuilder: (context) => [
-                const PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit, size: 20), SizedBox(width: 8), Text('تعديل')])),
-                const PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete, size: 20, color: Colors.red), SizedBox(width: 8), Text('حذف', style: TextStyle(color: Colors.red))])),
-              ],
-              onSelected: (value) {
-                if (value == 'edit') _showItemDialog(item: item);
-                if (value == 'delete') _deleteItem(item);
-              },
-            ),
-          ],
+          ),
         ),
       ),
     );

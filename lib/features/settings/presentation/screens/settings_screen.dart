@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/app_components.dart';
+import '../../../../core/design/app_tokens.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/services/auth_service.dart';
@@ -328,14 +330,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       Permission.manageBackup,
     );
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(
-          'الإعدادات',
-          style: Theme.of(context).textTheme.headlineMedium,
+    return Scaffold(
+      appBar: AppBar(
+        title: const AppPageTitle(
+          title: 'الإعدادات',
+          subtitle: 'بيانات المتجر، النسخ الاحتياطي، وإدارة البيانات',
         ),
-        const SizedBox(height: 24),
+      ),
+      body: ListView(
+      padding: const EdgeInsets.all(AppSpace.xl),
+      children: [
 
         // User info card
         Card(
@@ -629,6 +633,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
         const SizedBox(height: 24),
       ],
+      ),
     );
   }
 }
