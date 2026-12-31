@@ -322,6 +322,67 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  /// ✅ استعادة نسخة احتياطية (نفس السلوك السابق بالحرف)
+  Future<void> _restoreBackup(BackupInfo backup) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('استعادة النسخة الاحتياطية'),
+        content: Text('هل تريد استعادة ${backup.fileName}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('استعادة'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    final result = await widget.backupService.restoreBackup(backup.path);
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(result.message),
+        backgroundColor: result.success ? Colors.green : Colors.red,
+      ),
+    );
+
+    // Show restart alert if restore was successful
+    if (result.success) {
+      await showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text('إعادة تشغيل مطلوبة'),
+          content: const Text(
+            'تم استعادة النسخة الاحتياطية بنجاح.\n\n'
+            'يرجى إعادة تشغيل التطبيق الآن لإتمام عملية الاستعادة.',
+          ),
+          icon: const Icon(
+            Icons.restart_alt,
+            size: 48,
+            color: Colors.orange,
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+              },
+              child: const Text('حسناً'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final role = UserRole.fromString(widget.currentUser.role);
@@ -423,95 +484,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           const SizedBox(height: 16),
 
-          // Available backups
-          if (_backups.isNotEmpty) ...[
-            Text(
-              'النسخ الاحتياطية المتاحة (${_backups.length})',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
+          // Available backups — صف واحد مطوي، ولما يتفتح تبان النسخ كليستة
+          if (_backups.isNotEmpty)
             Card(
-              child: Column(
-                children: _backups.take(5).map((backup) {
-                  return ListTile(
-                    leading: const Icon(Icons.folder_zip, color: AppPalette.brand),
-                    title: Text(backup.fileName),
-                    subtitle: Text(
-                      '${backup.dateFormatted} • ${backup.sizeFormatted}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.restore),
-                      tooltip: 'استعادة',
-                      onPressed: () async {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: const Text('استعادة النسخة الاحتياطية'),
-                            content: Text(
-                              'هل تريد استعادة ${backup.fileName}?',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx, false),
-                                child: const Text('إلغاء'),
-                              ),
-                              ElevatedButton(
-                                onPressed: () => Navigator.pop(ctx, true),
-                                child: const Text('استعادة'),
-                              ),
-                            ],
+              clipBehavior: Clip.antiAlias,
+              child: ExpansionTile(
+                shape: const Border(),
+                collapsedShape: const Border(),
+                leading: const Icon(Icons.folder_copy_outlined, color: AppPalette.brand),
+                title: Text(
+                  'النسخ الاحتياطية (${_backups.length})',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                subtitle: Text(
+                  'اضغط لعرض النسخ المتاحة',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                children: [
+                  const Divider(height: 1),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 340),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      itemCount: _backups.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final backup = _backups[index];
+                        return ListTile(
+                          leading: const Icon(Icons.folder_zip, color: AppPalette.brand),
+                          title: Text(backup.fileName),
+                          subtitle: Text(
+                            '${backup.dateFormatted} • ${backup.sizeFormatted}',
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.restore),
+                            tooltip: 'استعادة',
+                            onPressed: () => _restoreBackup(backup),
+                          ),
+                          onTap: () => _restoreBackup(backup),
                         );
-
-                        if (confirm == true) {
-                          final result = await widget.backupService
-                              .restoreBackup(backup.path);
-                          if (!mounted) return;
-
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(result.message),
-                              backgroundColor:
-                                  result.success ? Colors.green : Colors.red,
-                            ),
-                          );
-
-                          // Show restart alert if restore was successful
-                          if (result.success) {
-                            await showDialog(
-                              context: context,
-                              barrierDismissible: false,
-                              builder: (ctx) => AlertDialog(
-                                title: const Text('إعادة تشغيل مطلوبة'),
-                                content: const Text(
-                                  'تم استعادة النسخة الاحتياطية بنجاح.\n\n'
-                                  'يرجى إعادة تشغيل التطبيق الآن لإتمام عملية الاستعادة.',
-                                ),
-                                icon: const Icon(
-                                  Icons.restart_alt,
-                                  size: 48,
-                                  color: Colors.orange,
-                                ),
-                                actions: [
-                                  ElevatedButton(
-                                    onPressed: () {
-                                      Navigator.pop(ctx);
-                                    },
-                                    child: const Text('حسناً'),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }
-                        }
                       },
                     ),
-                  );
-                }).toList(),
+                  ),
+                ],
               ),
             ),
-          ],
         ],
 
         const SizedBox(height: 24),
