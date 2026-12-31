@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import 'package:intl/intl.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/services/cost_visibility.dart';
 import '../../../../core/utils/dialog_utils.dart';
 import '../../../../core/utils/label_printer.dart';
 
@@ -1089,7 +1090,7 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(
+                      CostText(
                         line.costPrice > 0
                             ? '${line.costPrice.toStringAsFixed(2)} ج.م'
                             : 'بدون سعر شراء',
@@ -1101,9 +1102,13 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                               : Colors.orange.shade800,
                         ),
                       ),
-                      Text(
-                        'الإجمالي: ${line.lineTotal.toStringAsFixed(2)}',
-                        style: TextStyle(fontSize: 11, color: Colors.grey[700]),
+                      CostAware(
+                        builder: (context, visible) => Text(
+                          visible
+                              ? 'الإجمالي: ${line.lineTotal.toStringAsFixed(2)}'
+                              : 'الإجمالي: ${CostVisibility.mask}',
+                          style: TextStyle(fontSize: 11, color: Colors.grey[700]),
+                        ),
                       ),
                     ],
                   ),

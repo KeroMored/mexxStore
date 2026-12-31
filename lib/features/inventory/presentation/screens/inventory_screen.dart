@@ -6,6 +6,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/design/app_components.dart';
 import '../../../../core/design/app_tokens.dart';
 import '../../../../core/utils/dialog_utils.dart';
+import '../../../../core/services/cost_visibility.dart';
 import '../../../../core/utils/label_printer.dart';
 import 'new_purchase_order_screen.dart';
 import 'purchase_orders_screen.dart';
@@ -1217,6 +1218,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
             ),
           ),
           const SizedBox(width: AppSpace.sm),
+          // ✅ إظهار/إخفاء أسعار الشراء (رمز بسيط، ليس حماية)
+          CostAware(
+            builder: (context, visible) => AppBarAction(
+              icon: visible ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+              label: visible ? 'إخفاء أسعار الشراء' : 'أسعار الشراء',
+              onPressed: _toggleCostVisibility,
+            ),
+          ),
           AppBarAction(
             icon: Icons.receipt_long,
             label: 'الطلبيات',
@@ -1346,6 +1355,75 @@ class _InventoryScreenState extends State<InventoryScreen> {
         ],
       ),
     );
+  }
+
+  /// ✅ عين أسعار الشراء: أول ضغطة تطلب الرمز، وبعد كشفها الضغطة الثانية تخفيها.
+  Future<void> _toggleCostVisibility() async {
+    final costVisibility = CostVisibility.instance;
+
+    if (costVisibility.visible) {
+      costVisibility.setVisible(false);
+      return;
+    }
+
+    final controller = TextEditingController();
+    final code = await showOwnedDialog<String>(
+      context: context,
+      controllers: [controller],
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.visibility_outlined, color: AppPalette.brand),
+            SizedBox(width: AppSpace.sm),
+            Text('عرض أسعار الشراء'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'أدخل الرمز لعرض أسعار الشراء في التطبيق.',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: AppSpace.md),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'الرمز',
+                prefixIcon: Icon(Icons.vpn_key_outlined),
+              ),
+              onSubmitted: (value) => Navigator.of(ctx).pop(value),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text),
+            child: const Text('عرض'),
+          ),
+        ],
+      ),
+    );
+
+    if (code == null) return;
+
+    if (!costVisibility.tryUnlock(code)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('الرمز غير صحيح'),
+          backgroundColor: AppPalette.danger,
+        ),
+      );
+    }
   }
 
   Widget _buildItemCard(Item item) {

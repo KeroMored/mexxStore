@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
 import '../../../../core/database/app_database.dart';
+import '../../../../core/services/cost_visibility.dart';
 import '../../../../core/utils/dialog_utils.dart';
 import '../../../../core/utils/transfer_receipt_printer.dart';
 import 'shops_screen.dart';
@@ -212,11 +213,13 @@ class _TransferScreenState extends State<TransferScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'المتاح في المخزن: ${item.stockQty}'
-              '${item.purchasePrice != null ? ' • الشراء: ${item.purchasePrice!.toStringAsFixed(2)}' : ''}'
-              ' • البيع: ${item.price.toStringAsFixed(2)}',
-              style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+            CostAware(
+              builder: (context, visible) => Text(
+                'المتاح في المخزن: ${item.stockQty}'
+                '${item.purchasePrice != null ? ' • الشراء: ${visible ? item.purchasePrice!.toStringAsFixed(2) : CostVisibility.mask}' : ''}'
+                ' • البيع: ${item.price.toStringAsFixed(2)}',
+                style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+              ),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -550,11 +553,13 @@ class _TransferScreenState extends State<TransferScreen> {
                     dense: true,
                     leading: const Icon(Icons.inventory_2, color: Colors.blue),
                     title: Text(item.name),
-                    subtitle: Text(
-                      'الكود: ${item.code} • المتاح: ${item.stockQty}'
-                      ' • شراء: ${item.purchasePrice?.toStringAsFixed(2) ?? '-'}'
-                      ' • بيع: ${item.price.toStringAsFixed(2)}',
-                      style: const TextStyle(fontSize: 12),
+                    subtitle: CostAware(
+                      builder: (context, visible) => Text(
+                        'الكود: ${item.code} • المتاح: ${item.stockQty}'
+                        ' • شراء: ${visible ? (item.purchasePrice?.toStringAsFixed(2) ?? '-') : CostVisibility.mask}'
+                        ' • بيع: ${item.price.toStringAsFixed(2)}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
                     ),
                     trailing: const Icon(Icons.add_circle, color: Colors.green),
                     onTap: () => _addItem(item),

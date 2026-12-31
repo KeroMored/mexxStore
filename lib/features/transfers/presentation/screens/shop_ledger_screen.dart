@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/services/cost_visibility.dart';
 import '../../../../core/utils/transfer_receipt_printer.dart';
 
 /// ✅ كشف حساب محل: الصادر له، الوارد منه، الرصيد، وإجماليات الشهر
@@ -155,10 +156,14 @@ class _ShopLedgerScreenState extends State<ShopLedgerScreen> {
                         ].join(' • '),
                         style: const TextStyle(fontSize: 11),
                       ),
-                      trailing: Text(
-                        '${item.qty} × ${item.purchasePrice.toStringAsFixed(2)} = '
-                        '${item.linePurchaseTotal.toStringAsFixed(2)}',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      trailing: CostAware(
+                        builder: (context, visible) => Text(
+                          visible
+                              ? '${item.qty} × ${item.purchasePrice.toStringAsFixed(2)} = '
+                                  '${item.linePurchaseTotal.toStringAsFixed(2)}'
+                              : '${item.qty} × ${CostVisibility.mask}',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
                       ),
                     );
                   },
