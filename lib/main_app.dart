@@ -4,6 +4,7 @@ import 'core/utils/dialog_utils.dart';
 import 'core/database/app_database.dart';
 import 'core/services/auth_service.dart';
 import 'core/services/backup_service.dart';
+import 'core/services/cost_visibility.dart';
 import 'features/inventory/presentation/screens/inventory_screen.dart';
 import 'features/sales/presentation/screens/pos_screen.dart';
 import 'features/sales/presentation/screens/financial_archive_screen.dart';
@@ -37,6 +38,8 @@ class _MainAppState extends State<MainApp> {
   @override
   void initState() {
     super.initState();
+    // ✅ أسعار الشراء تبدأ مخفية كل مرة يفتح التطبيق
+    CostVisibility.instance.setVisible(false);
     _scheduleAutoBackup();
   }
 
@@ -122,6 +125,10 @@ class _MainAppState extends State<MainApp> {
 
   // ✅ دالة جديدة للتحقق من الباسورد قبل فتح الأرشيف
   Future<void> _onDestinationSelected(int index) async {
+    // ✅ أسعار الشراء تتقفل بمجرد الخروج من شاشة المخزن (المخزن = index 1)
+    if (index != 1) {
+      CostVisibility.instance.setVisible(false);
+    }
     // إذا كان الأرشيف (index 2)، اطلب الباسورد
     if (index == 2) {
       final canAccess = await _showPasswordDialog();

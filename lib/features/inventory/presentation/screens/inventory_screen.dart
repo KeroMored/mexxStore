@@ -370,6 +370,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
     // State for showing bundle section (DISABLED - not needed for shoes/bags)
     bool showBundleSection = false; // Always false - bundle feature disabled
 
+    // ✅ لو الدايلوج هو اللي فتح الأسعار، ترجع مخفية بمجرد غلقه
+    final wasCostVisible = CostVisibility.instance.visible;
+
     showDialog(
       context: context,
       builder: (context) => Dialog(
@@ -1151,7 +1154,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
           ),
         ),
       ),
-    );
+    ).whenComplete(() {
+      if (!wasCostVisible) CostVisibility.instance.setVisible(false);
+    });
   }
 
   void _showError(String message) {

@@ -47,7 +47,7 @@ class AppBarAction extends StatelessWidget {
       style: TextButton.styleFrom(
         foregroundColor: AppPalette.inkSoft,
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
-        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontFamily: AppFont.family, fontSize: 13.5, fontWeight: FontWeight.w600),
         shape: RoundedRectangleBorder(borderRadius: AppRadius.smAll),
       ),
     );
@@ -79,7 +79,7 @@ class AppBarPrimaryAction extends StatelessWidget {
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.md),
         shape: RoundedRectangleBorder(borderRadius: AppRadius.smAll),
-        textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontFamily: AppFont.family, fontSize: 13.5, fontWeight: FontWeight.w700),
       ),
     );
   }
