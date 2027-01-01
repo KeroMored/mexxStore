@@ -153,8 +153,9 @@ class LabelPrinter {
     pw.Font boldFont,
     bool showPrice,
   ) {
-    // ✅ الترتيب من فوق لتحت: اسم الصنف → اللون/المقاس (+ السعر لو مفتوح)
-    //    → الباركود → كود الصنف لازق تحت الباركود → اسم المحل آخر حاجة
+    // ✅ الترتيب من فوق لتحت: اسم الصنف → اللون/المقاس → الباركود →
+    //    سطر واحد تحت الباركود فيه: الكود على الشمال، اسم المحل في النص،
+    //    والسعر على اليمين (لما السعر يكون ظاهر بس).
     final name = data.name.trim().isEmpty ? data.code : data.name.trim();
     final shortName = name.length > 30 ? '${name.substring(0, 30)}…' : name;
 
@@ -162,7 +163,6 @@ class LabelPrinter {
     final price = (showPrice && data.price != null && data.price! > 0)
         ? '${data.price!.toStringAsFixed(0)} ج.م'
         : '';
-    final detail = [variant, price].where((part) => part.isNotEmpty).join('  •  ');
 
     return pw.Container(
       width: 130,
@@ -175,7 +175,7 @@ class LabelPrinter {
       child: pw.Stack(
         children: [
           pw.Positioned(
-            top: 2,
+            top: 3,
             left: 4,
             right: 4,
             child: pw.Text(
@@ -190,13 +190,13 @@ class LabelPrinter {
               maxLines: 1,
             ),
           ),
-          if (detail.isNotEmpty)
+          if (variant.isNotEmpty)
             pw.Positioned(
-              top: 12.5,
+              top: 14,
               left: 4,
               right: 4,
               child: pw.Text(
-                detail,
+                variant,
                 style: pw.TextStyle(fontSize: 6.8, font: baseFont),
                 textAlign: pw.TextAlign.center,
                 textDirection: pw.TextDirection.rtl,
@@ -204,7 +204,7 @@ class LabelPrinter {
               ),
             ),
           pw.Positioned(
-            top: 25,
+            top: 26,
             left: 5,
             right: 5,
             child: pw.Container(
@@ -216,38 +216,83 @@ class LabelPrinter {
               ),
             ),
           ),
-          // ✅ كود الصنف لازق تحت الباركود على طول
+          // ✅ سطر واحد تحت الباركود مباشرة:
+          //    الكود على الشمال — اسم المحل في النص — السعر على اليمين.
+          //    العرضين على الطرفين متساويين، فالنص بيبقى متوسّط بالظبط،
+          //    والـFittedBox بيمنع أي خروج عن الحد لو الكود أو الاسم طويل.
           pw.Positioned(
-            top: 42,
-            left: 4,
-            right: 4,
-            child: pw.Text(
-              data.code,
-              style: pw.TextStyle(
-                fontSize: 8.5,
-                fontWeight: pw.FontWeight.bold,
-                font: baseFont,
-                letterSpacing: 1,
-              ),
-              textAlign: pw.TextAlign.center,
+            top: 48,
+            left: 3,
+            right: 3,
+            child: pw.SizedBox(
+              height: 11,
+              child: pw.Directionality(
               textDirection: pw.TextDirection.ltr,
-              maxLines: 1,
+              child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: [
+                // الشمال: كود الصنف
+                pw.SizedBox(
+                  width: 34,
+                  child: pw.FittedBox(
+                    fit: pw.BoxFit.scaleDown,
+                    alignment: pw.Alignment.centerLeft,
+                    child: pw.Text(
+                      data.code,
+                      style: pw.TextStyle(
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                        font: baseFont,
+                      ),
+                      textDirection: pw.TextDirection.ltr,
+                      maxLines: 1,
+                    ),
+                  ),
+                ),
+                // النص: اسم المحل
+                pw.Expanded(
+                  child: pw.FittedBox(
+                    fit: pw.BoxFit.scaleDown,
+                    alignment: pw.Alignment.center,
+                    child: pw.Text(
+                      storeLabel,
+                      style: pw.TextStyle(
+                        fontSize: 7,
+                        fontWeight: pw.FontWeight.bold,
+                        font: boldFont,
+                      ),
+                      textAlign: pw.TextAlign.center,
+                      textDirection: pw.TextDirection.rtl,
+                      maxLines: 1,
+                    ),
+                  ),
+                ),
+                // اليمين: السعر (مكانه فاضي لما السعر مقفول)
+                pw.SizedBox(
+                  width: 34,
+                  child: price.isEmpty
+                      ? pw.SizedBox()
+                      : pw.FittedBox(
+                          fit: pw.BoxFit.scaleDown,
+                          alignment: pw.Alignment.centerRight,
+                          child: pw.Text(
+                            price,
+                            style: pw.TextStyle(
+                              fontSize: 8,
+                              fontWeight: pw.FontWeight.bold,
+                              font: boldFont,
+                            ),
+                            textAlign: pw.TextAlign.right,
+                            textDirection: pw.TextDirection.rtl,
+                            maxLines: 1,
+                          ),
+                        ),
+                ),
+              ],
+              ),
+              ),
             ),
           ),
-          // ✅ اسم المحل آخر حاجة تحت خالص
-          if (storeLabel.isNotEmpty)
-            pw.Positioned(
-              top: 58,
-              left: 4,
-              right: 4,
-              child: pw.Text(
-                storeLabel,
-                style: pw.TextStyle(fontSize: 6.2, font: baseFont),
-                textAlign: pw.TextAlign.center,
-                textDirection: pw.TextDirection.rtl,
-                maxLines: 1,
-              ),
-            ),
         ],
       ),
     );
