@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/utils/barcode_input.dart';
 import '../../../../core/design/app_tokens.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
@@ -525,6 +526,7 @@ class _TransferScreenState extends State<TransferScreen> {
             child: TextField(
               controller: _searchController,
               focusNode: _searchFocus,
+              inputFormatters: const [BarcodeInputFormatter()],
               decoration: const InputDecoration(
                 hintText: 'امسح الباركود أو ابحث عن صنف...',
                 prefixIcon: Icon(Icons.qr_code_scanner),

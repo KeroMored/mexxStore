@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
-import 'package:win32/win32.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/design/app_components.dart';
 import '../../../../core/design/app_tokens.dart';
@@ -49,7 +48,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
     
     // ✅ تبديل اللغة للعربي عند فتح الصفحة
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _switchToArabicKeyboard();
     });
   }
 
@@ -131,22 +129,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
     _loadItems(refresh: true);
   }
 
-  // ✅ Helper function to switch keyboard to Arabic
-  void _switchToArabicKeyboard() {
-    try {
-      // Get Arabic keyboard layout (0x0401 = Arabic (Saudi Arabia))
-      // Using the correct format for keyboard layout identifier
-      final arabicLayout = TEXT('00000401'); // Arabic keyboard layout ID
-      final hkl = LoadKeyboardLayout(arabicLayout, KLF_ACTIVATE);
-      if (hkl != 0) {
-        ActivateKeyboardLayout(hkl, 0);
-      }
-      free(arabicLayout);
-    } catch (e) {
-      // Silently fail if keyboard switch is not available
-      debugPrint('Failed to switch keyboard: $e');
-    }
-  }
 
   // دالة للبحث عن منتج بالكود وفتح dialog لإضافته لو مش موجود
   Future<void> _searchAndAddIfNotFound(String code) async {
@@ -421,7 +403,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                       border: OutlineInputBorder(),
                                       prefixIcon: Icon(Icons.qr_code),
                                     ),
-                                    onTap: _switchToArabicKeyboard,
+                                    
                                     validator: (v) => (v?.isEmpty ?? true) ? 'مطلوب' : null,
                                   ),
                                 ),
@@ -823,7 +805,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                               prefixIcon: Icon(Icons.qr_code_2),
                                               helperText: 'الباركود الخاص باللفة/العرض الكامل',
                                             ),
-                                            onTap: _switchToArabicKeyboard, // ✅ Switch to Arabic
+                                             // ✅ Switch to Arabic
                                             validator: (v) {
                                               if (showBundleSection && (v?.isEmpty ?? true)) {
                                                 return 'مطلوب عند تفعيل العرض';
@@ -1257,7 +1239,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   child: AppSearchField(
                     controller: _searchController,
                     hint: 'ابحث بالكود أو الاسم (Enter للبحث الدقيق)...',
-                    onTap: _switchToArabicKeyboard, // ✅ Switch to Arabic on tap
+                     // ✅ Switch to Arabic on tap
                     onChanged: (query) {
                       if (query.isEmpty || query.length >= 2) {
                         _searchItems(query);

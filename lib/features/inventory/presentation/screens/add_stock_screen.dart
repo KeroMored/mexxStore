@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/utils/barcode_input.dart';
 import '../../../../core/design/app_tokens.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
@@ -313,6 +314,7 @@ class _AddStockScreenState extends State<AddStockScreen> {
             padding: const EdgeInsets.all(8.0),
             child: TextField(
               controller: _searchController,
+              inputFormatters: const [BarcodeInputFormatter()],
               decoration: InputDecoration(
                 hintText: 'ابحث عن صنف موجود...',
                 prefixIcon: const Icon(Icons.search),

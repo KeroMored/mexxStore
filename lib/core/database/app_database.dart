@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import '../utils/barcode_input.dart';
 import 'connection/connection.dart' as impl;
 
 part 'app_database.g.dart';
@@ -620,16 +621,45 @@ class AppDatabase extends _$AppDatabase {
   Future<Item?> getItemById(int id) =>
       (select(items)..where((i) => i.id.equals(id))).getSingleOrNull();
   
-  Future<Item?> getItemByCode(String code) =>
-      (select(items)..where((i) => i.code.equals(code))).getSingleOrNull();
+  /// ✅ الباركود بيتنظّف قبل المطابقة، فأي أرقام عربية جاية من الكيبورد
+  /// أو من الاسكانر بتتحوّل لإنجليزية وتلاقي الصنف الصح.
+  Future<Item?> getItemByCode(String code) {
+    final normalized = normalizeBarcode(code);
+    return (select(items)..where((i) => i.code.equals(normalized))).getSingleOrNull();
+  }
   
   // Search item by bundle barcode (للعروض)
-  Future<Item?> getItemByBundleBarcode(String bundleBarcode) =>
-      (select(items)..where((i) => i.bundleBarcode.equals(bundleBarcode))).getSingleOrNull();
+  Future<Item?> getItemByBundleBarcode(String bundleBarcode) {
+    final normalized = normalizeBarcode(bundleBarcode);
+    return (select(items)..where((i) => i.bundleBarcode.equals(normalized))).getSingleOrNull();
+  }
   
-  Future<int> insertItem(ItemsCompanion item) => into(items).insert(item);
-  
-  Future<bool> updateItem(ItemsCompanion item) => update(items).replace(item);
+  /// ✅ أي باركود بيتكتب بيتخزن ASCII مهما كانت لغة الكيبورد
+  Future<int> insertItem(ItemsCompanion item) =>
+      into(items).insert(_cleanItemBarcode(item));
+
+  Future<bool> updateItem(ItemsCompanion item) =>
+      update(items).replace(_cleanItemBarcode(item));
+
+  /// ✅ تنظيف الكود وباركود العرض قبل الحفظ
+  ItemsCompanion _cleanItemBarcode(ItemsCompanion item) {
+    var cleaned = item;
+
+    if (item.code.present) {
+      final code = normalizeBarcode(item.code.value);
+      if (code != item.code.value) cleaned = cleaned.copyWith(code: Value(code));
+    }
+
+    final bundleBarcode = item.bundleBarcode;
+    if (bundleBarcode.present && bundleBarcode.value != null) {
+      final cleanedBarcode = normalizeBarcode(bundleBarcode.value!);
+      if (cleanedBarcode != bundleBarcode.value) {
+        cleaned = cleaned.copyWith(bundleBarcode: Value(cleanedBarcode));
+      }
+    }
+
+    return cleaned;
+  }
   
   Future<int> deleteItem(int id) =>
       (delete(items)..where((i) => i.id.equals(id))).go();
@@ -681,7 +711,8 @@ class AppDatabase extends _$AppDatabase {
   
   // Search items by name or code with limit for POS
   Future<List<Item>> searchItems(String query, {int? limit}) {
-    final pattern = '%$query%';
+    // ✅ البحث بالاسم العربي زي ما هو، بس بأرقام إنجليزية وبدون علامات اتجاه
+    final pattern = '%${normalizeSearchQuery(query)}%';
     final q = select(items)
       ..where((i) => i.name.like(pattern) | i.code.like(pattern) | i.bundleBarcode.like(pattern))
       ..orderBy([(i) => OrderingTerm.asc(i.name)]);
@@ -744,8 +775,10 @@ class AppDatabase extends _$AppDatabase {
   Future<Sale?> getSaleById(int id) =>
       (select(sales)..where((s) => s.id.equals(id))).getSingleOrNull();
   
-  Future<Sale?> getSaleByBarcode(String barcode) =>
-      (select(sales)..where((s) => s.barcode.equals(barcode))).getSingleOrNull();
+  Future<Sale?> getSaleByBarcode(String barcode) {
+    final normalized = normalizeBarcode(barcode);
+    return (select(sales)..where((s) => s.barcode.equals(normalized))).getSingleOrNull();
+  }
   
   // Get sales by date range with pagination
   Future<List<Sale>> getSalesByDateRange(

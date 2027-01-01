@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
-import 'package:win32/win32.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/design/app_components.dart';
 import '../../../../core/design/app_tokens.dart';
@@ -36,7 +35,6 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
     _searchFocus.requestFocus();
     // ✅ تبديل اللغة للعربي عند فتح الصفحة
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _switchToArabicKeyboard();
     });
   }
 
@@ -47,19 +45,6 @@ class _ReturnsScreenState extends State<ReturnsScreen> {
     super.dispose();
   }
 
-  // ✅ Helper function to switch keyboard to Arabic
-  void _switchToArabicKeyboard() {
-    try {
-      final arabicLayout = TEXT('00000401');
-      final hkl = LoadKeyboardLayout(arabicLayout, KLF_ACTIVATE);
-      if (hkl != 0) {
-        ActivateKeyboardLayout(hkl, 0);
-      }
-      free(arabicLayout);
-    } catch (e) {
-      debugPrint('Failed to switch keyboard: $e');
-    }
-  }
 
   Future<void> _searchItem(String query) async {
     if (query.trim().isEmpty) {

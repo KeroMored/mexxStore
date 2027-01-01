@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:drift/drift.dart' as drift;
-import 'package:win32/win32.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/design/app_components.dart';
 import '../../../../core/design/app_tokens.dart';
@@ -504,29 +503,8 @@ class _PosScreenState extends State<PosScreen> {
   }
 
   // ✅ Helper function to switch keyboard to Arabic
-  void _switchToArabicKeyboard() {
-    try {
-      // Get Arabic keyboard layout (0x0401 = Arabic (Saudi Arabia))
-      // Using the correct format for keyboard layout identifier
-      final arabicLayout = TEXT('00000401'); // Arabic keyboard layout ID
-      final hkl = LoadKeyboardLayout(arabicLayout, KLF_ACTIVATE);
-      if (hkl != 0) {
-        ActivateKeyboardLayout(hkl, 0);
-      }
-      free(arabicLayout);
-    } catch (e) {
-      // Silently fail if keyboard switch is not available
-      debugPrint('Failed to switch keyboard: $e');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    // ✅ تبديل اللغة للعربي عند بناء الصفحة
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _switchToArabicKeyboard();
-    });
-    
     return Scaffold(
       appBar: AppBar(
         title: const AppPageTitle(
@@ -570,7 +548,6 @@ class _PosScreenState extends State<PosScreen> {
                         }
                       });
                     },
-                    onTap: _switchToArabicKeyboard,
                     trailing: _searchController.text.isNotEmpty
                         ? IconButton(
                             icon: const Icon(Icons.clear, size: 20),

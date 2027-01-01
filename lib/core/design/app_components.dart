@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../utils/barcode_input.dart';
 import 'app_tokens.dart';
 
 /// ✅ عنوان الصفحة: سطر كبير + سطر صغير تحته.
@@ -156,6 +158,11 @@ class AppSearchField extends StatelessWidget {
   final bool autofocus;
   final FocusNode? focusNode;
 
+  /// ✅ بيتحط افتراضيًا على كل حقول البحث في التطبيق: بيحوّل الأرقام العربية
+  /// لإنجليزية ويشيل علامات الاتجاه، عشان الاسكانر يطلع نفس الباركود مهما
+  /// كانت لغة الكيبورد.
+  final List<TextInputFormatter>? inputFormatters;
+
   const AppSearchField({
     super.key,
     required this.controller,
@@ -167,6 +174,7 @@ class AppSearchField extends StatelessWidget {
     this.icon = Icons.search,
     this.autofocus = false,
     this.focusNode,
+    this.inputFormatters,
   });
 
   @override
@@ -180,6 +188,8 @@ class AppSearchField extends StatelessWidget {
         onChanged: onChanged,
         onSubmitted: onSubmitted,
         onTap: onTap,
+        inputFormatters:
+            inputFormatters ?? const [BarcodeInputFormatter()],
         textAlignVertical: TextAlignVertical.center,
         style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
         decoration: InputDecoration(
