@@ -5,6 +5,7 @@ import '../../../../core/design/app_components.dart';
 import '../../../../core/design/app_tokens.dart';
 import '../../../../core/utils/dialog_utils.dart';
 import '../../../inventory/presentation/screens/purchase_order_detail_screen.dart';
+import 'supplier_payments_screen.dart';
 
 /// ✅ صفحة مورد واحد: طلبياته، إجمالي الشراء، المدفوع، والباقي عليه
 class SupplierDetailScreen extends StatefulWidget {
@@ -113,8 +114,23 @@ class _SupplierDetailScreenState extends State<SupplierDetailScreen> {
     );
 
     if (amount == null) return;
-    await widget.database
-        .setPurchasePaid(order.id, order.paidAmount + amount);
+    await widget.database.recordSupplierPayment(
+      purchase: order,
+      amount: amount,
+    );
+    await _load();
+  }
+
+  Future<void> _openPayments() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SupplierPaymentsScreen(
+          database: widget.database,
+          supplierId: widget.supplierId,
+        ),
+      ),
+    );
     await _load();
   }
 
@@ -145,6 +161,11 @@ class _SupplierDetailScreenState extends State<SupplierDetailScreen> {
               : supplier.phone!,
         ),
         actions: [
+          AppBarAction(
+            icon: Icons.payments_outlined,
+            label: 'سجل الدفعات',
+            onPressed: _openPayments,
+          ),
           AppBarAction(
             icon: Icons.refresh,
             label: 'تحديث',

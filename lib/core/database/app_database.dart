@@ -258,6 +258,20 @@ class TransferItems extends Table {
   RealColumn get lineSellingTotal => real().withDefault(const Constant(0))();
 }
 
+// ==================== SUPPLIER PAYMENTS TABLE (سجل دفعات الموردين) ====================
+// ✅ كل دفعة بتتسجل كسطر مستقل بتاريخها وقيمتها، عشان يبان «دفعت إمتى وكام».
+// paidAmount في الطلبية بيفضل موجود كإجمالي سريع، والجدول ده هو السجل.
+class SupplierPayments extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get supplierId => integer().nullable().references(Suppliers, #id)();
+  IntColumn get purchaseId => integer().nullable().references(Purchases, #id)();
+  RealColumn get amount => real()();
+  DateTimeColumn get date => dateTime()();
+  TextColumn get notes => text().nullable()();
+  IntColumn get userId => integer().nullable().references(Users, #id)();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
 // ==================== DATABASE ====================
 @DriftDatabase(tables: [
   Items,
@@ -278,6 +292,7 @@ class TransferItems extends Table {
   Shops,
   Transfers,
   TransferItems,
+  SupplierPayments,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(impl.connect());
@@ -286,7 +301,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 11; // ✅ Version 11 - مدفوع الطلبية + ترحيل أسماء الموردين لسجل الموردين
+  int get schemaVersion => 12; // ✅ Version 12 - سجل دفعات الموردين
 
   @override
   MigrationStrategy get migration {
@@ -480,6 +495,38 @@ class AppDatabase extends _$AppDatabase {
           // ✅ Migration 10 -> 11: مدفوع الطلبية + سجل الموردين
           await m.addColumn(purchases, purchases.paidAmount);
           await migrateSupplierNamesToRegistry();
+        }
+
+        if (from < 12) {
+          // ✅ Migration 11 -> 12: سجل دفعات الموردين
+          await m.createTable(supplierPayments);
+
+          await m.database.customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_supplier_payments_supplier_id '
+            'ON supplier_payments(supplier_id);',
+          );
+          await m.database.customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_supplier_payments_purchase_id '
+            'ON supplier_payments(purchase_id);',
+          );
+
+          // ✅ أي طلبية قديمة فيها مدفوع > 0 بتتسجل كدفعة واحدة بتاريخ الطلبية،
+          // عشان السجل ما يبدأش فاضي والأرقام تفضل زي ما هي.
+          final paidPurchases = await (select(purchases)
+                ..where((p) => p.paidAmount.isBiggerThanValue(0)))
+              .get();
+          for (final purchase in paidPurchases) {
+            await into(supplierPayments).insert(
+              SupplierPaymentsCompanion.insert(
+                supplierId: Value(purchase.supplierId),
+                purchaseId: Value(purchase.id),
+                amount: purchase.paidAmount,
+                date: purchase.date,
+                notes: const Value('دفعة مسجّلة قبل إضافة السجل'),
+                userId: Value(purchase.userId),
+              ),
+            );
+          }
         }
 
         if (from < 10) {
@@ -1208,6 +1255,63 @@ class AppDatabase extends _$AppDatabase {
     await (update(purchases)..where((p) => p.id.equals(purchaseId))).write(
       PurchasesCompanion(paidAmount: Value(value)),
     );
+  }
+
+  // ==================== SUPPLIER PAYMENTS ====================
+
+  /// ✅ كل دفعات مورد، الأحدث الأول
+  Future<List<SupplierPayment>> getPaymentsBySupplier(int supplierId) =>
+      (select(supplierPayments)
+            ..where((p) => p.supplierId.equals(supplierId))
+            ..orderBy([
+              (p) => OrderingTerm.desc(p.date),
+              (p) => OrderingTerm.desc(p.id),
+            ]))
+          .get();
+
+  /// ✅ دفعات طلبية واحدة، الأحدث الأول
+  Future<List<SupplierPayment>> getPaymentsByPurchase(int purchaseId) =>
+      (select(supplierPayments)
+            ..where((p) => p.purchaseId.equals(purchaseId))
+            ..orderBy([
+              (p) => OrderingTerm.desc(p.date),
+              (p) => OrderingTerm.desc(p.id),
+            ]))
+          .get();
+
+  /// ✅ تسجيل دفعة على طلبية: بيسجّل سطر في السجل **و** يزوّد المدفوع
+  /// في الطلبية في نفس الـtransaction، فمستحيل الاتنين يختلفوا.
+  /// بيرجّع القيمة اللي اتسجلت فعلاً (صفر لو الطلبية مسددة أصلاً).
+  Future<double> recordSupplierPayment({
+    required Purchase purchase,
+    required double amount,
+    DateTime? date,
+    String? notes,
+    int? userId,
+  }) async {
+    final remaining = purchase.totalAmount - purchase.paidAmount;
+    if (amount <= 0 || remaining <= 0.005) return 0.0;
+
+    final actual = amount > remaining ? remaining : amount;
+
+    await transaction(() async {
+      await into(supplierPayments).insert(
+        SupplierPaymentsCompanion.insert(
+          supplierId: Value(purchase.supplierId),
+          purchaseId: Value(purchase.id),
+          amount: actual,
+          date: date ?? DateTime.now(),
+          notes: Value(notes),
+          userId: Value(userId ?? purchase.userId),
+        ),
+      );
+
+      await (update(purchases)..where((p) => p.id.equals(purchase.id))).write(
+        PurchasesCompanion(paidAmount: Value(purchase.paidAmount + actual)),
+      );
+    });
+
+    return actual;
   }
 
   // ==================== EXPENSES QUERIES ====================

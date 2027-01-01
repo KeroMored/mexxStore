@@ -759,8 +759,86 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
     );
 
     if (amount == null) return;
-    await widget.database.setPurchasePaid(order.id, order.paidAmount + amount);
+    await widget.database.recordSupplierPayment(
+      purchase: order,
+      amount: amount,
+    );
     await _load();
+  }
+
+  /// ✅ سجل دفعات الطلبية: كل دفعة بتاريخها وقيمتها
+  Future<void> _showPaymentHistory() async {
+    final order = _order;
+    if (order == null) return;
+
+    final payments =
+        await widget.database.getPaymentsByPurchase(order.id);
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('سجل الدفعات — طلبية #${order.id}'),
+        content: SizedBox(
+          width: 420,
+          child: payments.isEmpty
+              ? const Text('مفيش دفعات مسجّلة على الطلبية دي.')
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final payment in payments)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.payments_outlined,
+                                size: 16, color: Colors.green),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                DateFormat('d MMMM yyyy - h:mm a', 'ar')
+                                    .format(payment.date),
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                            ),
+                            Text(
+                              '${payment.amount.toStringAsFixed(2)} ج.م',
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.green,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const Divider(),
+                    Row(
+                      children: [
+                        const Text('إجمالي المدفوع',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
+                        const Spacer(),
+                        Text(
+                          '${order.paidAmount.toStringAsFixed(2)} ج.م',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: Colors.green,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _printLabels() async {
@@ -1089,6 +1167,15 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                                 ),
                               ),
                             ],
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              height: 40,
+                              child: TextButton.icon(
+                                onPressed: _showPaymentHistory,
+                                icon: const Icon(Icons.receipt_long, size: 18),
+                                label: const Text('سجل الدفعات'),
+                              ),
+                            ),
                           ],
                           if (_editing) ...[
                             const SizedBox(width: 16),
