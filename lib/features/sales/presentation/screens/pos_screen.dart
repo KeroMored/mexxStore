@@ -503,90 +503,6 @@ class _PosScreenState extends State<PosScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), backgroundColor: Colors.red));
   }
 
-  // ✅ دالة جديدة لتعديل سعر المنتج في الفاتورة الحالية فقط
-  Future<void> _editCartItemPrice(int index) async {
-    final cartItem = _cart[index];
-    final priceController = TextEditingController(text: cartItem.price.toStringAsFixed(2));
-
-    final newPrice = await showDialog<double>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('تعديل سعر المنتج'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              cartItem.name,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'السعر الأصلي: ${cartItem.price.toStringAsFixed(2)} ج.م',
-              style: TextStyle(color: Colors.grey[600], fontSize: 14),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: priceController,
-              decoration: const InputDecoration(
-                labelText: 'السعر الجديد',
-                border: OutlineInputBorder(),
-                suffixText: 'ج.م',
-                prefixIcon: Icon(Icons.edit),
-              ),
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
-              ],
-              autofocus: true,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'ملاحظة: التعديل للفاتورة الحالية فقط',
-              style: TextStyle(color: Colors.orange[700], fontSize: 12),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إلغاء'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final price = double.tryParse(priceController.text);
-              if (price != null && price > 0) {
-                Navigator.pop(ctx, price);
-              } else {
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  const SnackBar(
-                    content: Text('يرجى إدخال سعر صحيح'),
-                    backgroundColor: Colors.red,
-                  ),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-            child: const Text('تأكيد'),
-          ),
-        ],
-      ),
-    );
-
-    if (newPrice != null) {
-      setState(() {
-        _cart[index] = CartItem(
-          itemId: cartItem.itemId,
-          code: cartItem.code,
-          name: cartItem.name,
-          price: newPrice,
-          qty: cartItem.qty,
-          availableStock: cartItem.availableStock,
-        );
-      });
-    }
-  }
-
   // ✅ Helper function to switch keyboard to Arabic
   void _switchToArabicKeyboard() {
     try {
@@ -924,9 +840,7 @@ class _PosScreenState extends State<PosScreen> {
                             itemCount: _cart.length,
                             itemBuilder: (context, index) {
                               final cartItem = _cart[index];
-                              return GestureDetector(
-                                onDoubleTap: () => _editCartItemPrice(index),
-                                child: Container(
+                              return Container(
                                   margin: const EdgeInsets.only(bottom: AppSpace.sm),
                                   padding: const EdgeInsets.all(AppSpace.md),
                                   decoration: BoxDecoration(
@@ -995,7 +909,6 @@ class _PosScreenState extends State<PosScreen> {
                                       ),
                                     ],
                                   ),
-                                ),
                               );
                             },
                           ),
