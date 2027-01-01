@@ -125,7 +125,7 @@ class _SideNav extends StatelessWidget {
                 height: 62,
                 width: double.infinity,
                 child: Image.asset(
-                  'assets/images/mexx_logo.png',
+                  'assets/images/Logo1.jpg',
                   fit: BoxFit.contain,
                   filterQuality: FilterQuality.high,
                 ),
