@@ -30,6 +30,29 @@ class LabelPrinter {
   /// أقصى عدد ملصقات في الطبعة الواحدة (حماية من الأرقام الكبيرة بالخطأ)
   static const int maxLabelsPerJob = 200;
 
+  // ==================== مقاسات الملصق والورق ====================
+  // كل المقاسات بالنقاط (1 نقطة = 0.3528 مم).
+  //
+  // ورقة A4 = 210 × 297 مم = 595.3 × 841.9 نقطة.
+  // الهامش 20 نقطة = 7.06 مم من كل ناحية، فالمساحة القابلة للطباعة
+  // = 195.9 × 282.9 مم.
+  //
+  // الملصق 130 × 70 نقطة = 45.9 × 24.7 مم، وبنطبع 4 في العرض × 10 في الطول
+  // = 40 ملصق في الصفحة، بمسافة 8 نقاط (2.82 مم) بين الملصقات.
+  // شبكة الملصقات = 191.9 × 272.3 مم، يعني جوّه المساحة القابلة للطباعة
+  // بفاضل 2.0 مم من كل ناحية أفقيًا و10.6 مم رأسيًا — فمفيش أي خروج عن الورق.
+  static const double labelWidth = 130;
+  static const double labelHeight = 70;
+
+  /// المسافة بين الملصقات على الورقة
+  static const double labelGap = 8;
+
+  /// الهامش الداخلي للملصق نفسه (المحتوى ما يقربش من الحد)
+  static const double labelPadding = 4;
+
+  /// عرض المحتوى داخل الملصق = 122 نقطة = 43.0 مم
+  static const double labelInnerWidth = labelWidth - (labelPadding * 2);
+
   static Future<void> printLabels(
     BuildContext context,
     List<LabelData> labels, {
@@ -111,6 +134,7 @@ class LabelPrinter {
     const int itemsPerRow = 4;
     const int rowsPerPage = 10;
     const int itemsPerPage = itemsPerRow * rowsPerPage;
+    const double pageMargin = 20; // 7.06 مم
 
     final pdf = pw.Document();
 
@@ -123,18 +147,42 @@ class LabelPrinter {
           : pageStart + itemsPerPage;
       final pageLabels = labels.sublist(pageStart, pageEnd);
 
+      // ✅ شبكة صريحة: كل صف Row متوسّط، والمسافات ثابتة، فالملصقات
+      //    متوسّطة على الورقة بالظبط ومستحيل تخرج عن الهامش.
+      final rows = <pw.Widget>[];
+      for (int i = 0; i < pageLabels.length; i += itemsPerRow) {
+        final rowEnd = (i + itemsPerRow > pageLabels.length)
+            ? pageLabels.length
+            : i + itemsPerRow;
+        final rowLabels = pageLabels.sublist(i, rowEnd);
+
+        rows.add(
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.center,
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              for (int j = 0; j < rowLabels.length; j++) ...[
+                if (j > 0) pw.SizedBox(width: labelGap),
+                _buildLabel(rowLabels[j], storeLabel, baseFont, boldFont,
+                    measureFont, showPrice),
+              ],
+            ],
+          ),
+        );
+
+        if (rowEnd < pageLabels.length) {
+          rows.add(pw.SizedBox(height: labelGap));
+        }
+      }
+
       pdf.addPage(
         pw.Page(
           pageFormat: PdfPageFormat.a4,
           theme: pw.ThemeData.withFont(base: baseFont, bold: boldFont),
-          margin: const pw.EdgeInsets.all(20),
-          build: (context) => pw.Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: pageLabels
-                .map((label) => _buildLabel(
-                    label, storeLabel, baseFont, boldFont, measureFont, showPrice))
-                .toList(),
+          margin: const pw.EdgeInsets.all(pageMargin),
+          build: (context) => pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: rows,
           ),
         ),
       );
@@ -174,13 +222,13 @@ class LabelPrinter {
     final name = data.name.trim().isEmpty ? data.code : data.name.trim();
     final variant = (data.variant ?? '').trim();
 
-    // ✅ سطر واحد: الاسم ثم اللون ثم «/» ثم المقاس
-    final productLine = variant.isEmpty ? name : '$name $variant';
+    // ✅ سطر واحد: الاسم ثم شرطة ثم اللون ثم «/» ثم المقاس
+    //    مثال: «حذاء رياضي - أسود / 42»
+    final productLine = variant.isEmpty ? name : '$name - $variant';
 
     // ✅ حجم الخط: نكبر لحد ما السطر يدخل، وبحد أدنى مقروء؛ ولو حتى
     //    بالحد الأدنى مش داخل، بيلتف لسطرين بدل ما يتقص.
-    const double labelInnerWidth = 122;
-    const double maxNameFont = 8.0;
+    const double maxNameFont = 7.5;
     const double minNameFont = 6.0;
     double nameFontSize = minNameFont;
     var nameLines = 2;
@@ -192,69 +240,61 @@ class LabelPrinter {
       }
     }
 
-    // ✅ لو السطر احتاج سطرين، الباركود والسطر اللي تحته ينزلوا شوية
-    //    عشان مفيش أي تراكب بين النص والباركود.
-    final barcodeTop = nameLines == 2 ? 28.0 : 26.0;
-    final bottomRowTop = nameLines == 2 ? 50.0 : 48.0;
+    // ✅ ارتفاع الباركود (نقطة) — ثابت عشان الحجم ما يتغيّرش
+    const double barcodeHeight = 20;
 
     final price = (showPrice && data.price != null && data.price! > 0)
         ? '${data.price!.toStringAsFixed(0)} ج.م'
         : '';
 
+    // ✅ التوزيع الرأسي بقى Column متوسّط بدل مواضع محسوبة بإيدي:
+    //    سطر المنتج، مسافة 4 نقاط، الباركود، مسافة 4 نقاط، السطر السفلي.
+    //    الـColumn بيحسب ارتفاعات النصوص الحقيقية بنفسه، فمستحيل يحصل
+    //    تراكب بين النص والباركود، والكتلة كلها متوسّطة في الملصق.
     return pw.Container(
-      width: 130,
-      height: 70,
+      width: labelWidth,
+      height: labelHeight,
+      padding: const pw.EdgeInsets.all(labelPadding),
       decoration: pw.BoxDecoration(
         border: pw.Border.all(color: PdfColors.grey400, width: 0.5),
         borderRadius: pw.BorderRadius.circular(2),
       ),
-      // ✅ مواضع ثابتة بدل Column، عشان كل سطر ياخد مكانه بالظبط
-      child: pw.Stack(
+      child: pw.Column(
+        mainAxisAlignment: pw.MainAxisAlignment.center,
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
-          // ✅ سطر المنتج فوق الباركود: الاسم واللون والمقاس مع بعض، متوسّط
-          pw.Positioned(
-            top: nameLines == 2 ? 2 : 3,
-            left: 4,
-            right: 4,
-            child: pw.Text(
-              productLine,
-              style: pw.TextStyle(
-                fontSize: nameFontSize,
-                fontWeight: pw.FontWeight.bold,
-                font: boldFont,
-                lineSpacing: 0.9,
-              ),
-              textAlign: pw.TextAlign.center,
-              textDirection: pw.TextDirection.rtl,
-              maxLines: nameLines,
+          // ✅ سطر المنتج: الاسم - اللون / المقاس، متوسّط
+          pw.Text(
+            productLine,
+            style: pw.TextStyle(
+              fontSize: nameFontSize,
+              fontWeight: pw.FontWeight.bold,
+              font: boldFont,
+              lineSpacing: 1,
+            ),
+            textAlign: pw.TextAlign.center,
+            textDirection: pw.TextDirection.rtl,
+            maxLines: nameLines,
+          ),
+          pw.SizedBox(height: 4),
+          pw.Container(
+            height: barcodeHeight,
+            child: pw.BarcodeWidget(
+              data: data.code,
+              barcode: pw.Barcode.code128(),
+              drawText: false,
             ),
           ),
-          pw.Positioned(
-            top: barcodeTop,
-            left: 5,
-            right: 5,
-            child: pw.Container(
-              height: 20,
-              child: pw.BarcodeWidget(
-                data: data.code,
-                barcode: pw.Barcode.code128(),
-                drawText: false,
-              ),
-            ),
-          ),
+          pw.SizedBox(height: 4),
           // ✅ سطر واحد تحت الباركود مباشرة:
           //    الكود على الشمال — اسم المحل في النص — السعر على اليمين.
           //    العرضين على الطرفين متساويين، فالنص بيبقى متوسّط بالظبط،
           //    والـFittedBox بيمنع أي خروج عن الحد لو الكود أو الاسم طويل.
-          pw.Positioned(
-            top: bottomRowTop,
-            left: 3,
-            right: 3,
-            child: pw.SizedBox(
-              height: 11,
-              child: pw.Directionality(
-              textDirection: pw.TextDirection.ltr,
-              child: pw.Row(
+          pw.SizedBox(
+            height: 11,
+            child: pw.Directionality(
+            textDirection: pw.TextDirection.ltr,
+            child: pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.center,
               children: [
                 // الشمال: كود الصنف
@@ -283,7 +323,7 @@ class LabelPrinter {
                     child: pw.Text(
                       storeLabel,
                       style: pw.TextStyle(
-                        fontSize: 7,
+                        fontSize: 8.5,
                         fontWeight: pw.FontWeight.bold,
                         font: boldFont,
                       ),
@@ -315,8 +355,7 @@ class LabelPrinter {
                         ),
                 ),
               ],
-              ),
-              ),
+            ),
             ),
           ),
         ],
