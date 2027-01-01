@@ -63,7 +63,9 @@ class NewPurchaseOrderScreen extends StatefulWidget {
 
 class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
   final _supplierController = TextEditingController();
+  final _paidController = TextEditingController();
   final _notesController = TextEditingController();
+  List<Supplier> _suppliers = [];
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
 
@@ -75,14 +77,45 @@ class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
   @override
   void initState() {
     super.initState();
+    _loadSuppliers();
+    _supplierController.addListener(_onSupplierTextChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _searchFocus.requestFocus();
     });
   }
 
+  /// ✅ اقتراحات الموردين المحفوظين
+  Future<void> _loadSuppliers() async {
+    final rows = await widget.database.getAllSuppliers();
+    if (!mounted) return;
+    setState(() => _suppliers = rows);
+  }
+
+  void _onSupplierTextChanged() {
+    if (mounted) setState(() {});
+  }
+
+  List<Supplier> get _supplierSuggestions {
+    final q = _supplierController.text.trim();
+    if (q.isEmpty) return const [];
+    final lower = q.toLowerCase();
+    return _suppliers
+        .where((s) => s.name.toLowerCase().contains(lower))
+        .take(5)
+        .toList();
+  }
+
+  double get _paidNow {
+    final value = double.tryParse(_paidController.text.trim());
+    if (value == null || value <= 0) return 0;
+    return value > _totalCost ? _totalCost : value;
+  }
+
   @override
   void dispose() {
+    _supplierController.removeListener(_onSupplierTextChanged);
     _supplierController.dispose();
+    _paidController.dispose();
     _notesController.dispose();
     _searchController.dispose();
     _searchFocus.dispose();
@@ -485,10 +518,15 @@ class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
           }
         }
 
-        // ✅ 2) رأس الطلبية
+        // ✅ 2) رأس الطلبية (اسم المورد الجديد بيتحفظ تلقائي في سجل الموردين)
+        final supplierName = _supplierController.text.trim();
+        final supplierId = await widget.database.ensureSupplier(supplierName);
+
         final id = await widget.database.insertPurchase(
           PurchasesCompanion.insert(
-            supplierName: _supplierController.text.trim(),
+            supplierName: supplierName,
+            supplierId: drift.Value(supplierId),
+            paidAmount: drift.Value(_paidNow),
             totalAmount: _totalCost,
             notes: drift.Value(
               _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
@@ -584,14 +622,34 @@ class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
           Container(
             padding: const EdgeInsets.all(12),
             color: AppPalette.brandTint,
-            child: Row(
+            child: Column(
+              children: [
+                Row(
               children: [
                 Expanded(
+                  flex: 3,
                   child: TextField(
                     controller: _supplierController,
                     decoration: const InputDecoration(
-                      labelText: 'المورد (يمكن تركه فارغاً وتعبئته لاحقاً)',
+                      labelText: 'المورد (اكتب الاسم أو اختار من الاقتراحات)',
                       prefixIcon: Icon(Icons.local_shipping),
+                      border: OutlineInputBorder(),
+                      filled: true,
+                      fillColor: Colors.white,
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: _paidController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'المدفوع للمورد (اختياري)',
+                      prefixIcon: Icon(Icons.payments_outlined),
                       border: OutlineInputBorder(),
                       filled: true,
                       fillColor: Colors.white,
@@ -613,6 +671,56 @@ class _NewPurchaseOrderScreenState extends State<NewPurchaseOrderScreen> {
                     ),
                   ),
                 ),
+              ],
+                ),
+                if (_supplierSuggestions.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Column(
+                      children: _supplierSuggestions.map((supplier) {
+                        final phone = (supplier.phone ?? '').trim();
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Material(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () {
+                                _supplierController.text = supplier.name;
+                                setState(() {});
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 10),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.local_shipping_outlined,
+                                        size: 16, color: Colors.grey),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        supplier.name,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                    if (phone.isNotEmpty)
+                                      Text(
+                                        phone,
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.grey.shade600),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
               ],
             ),
           ),

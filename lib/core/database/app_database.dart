@@ -187,6 +187,9 @@ class Purchases extends Table {
   IntColumn get supplierId => integer().nullable().references(Suppliers, #id)();
   TextColumn get supplierName => text()();
   RealColumn get totalAmount => real()();
+
+  /// ✅ المدفوع للمورد في هذه الطلبية (الباقي = الإجمالي - المدفوع)
+  RealColumn get paidAmount => real().withDefault(const Constant(0))();
   TextColumn get notes => text().nullable()();
   IntColumn get userId => integer().nullable().references(Users, #id)();
   DateTimeColumn get date => dateTime()();
@@ -282,7 +285,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 10; // ✅ Version 9 - added color/size snapshot to purchase_items (طلبيات)
+  int get schemaVersion => 11; // ✅ Version 11 - مدفوع الطلبية + ترحيل أسماء الموردين لسجل الموردين
 
   @override
   MigrationStrategy get migration {
@@ -472,6 +475,12 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(items, items.size);
         }
         
+        if (from < 11) {
+          // ✅ Migration 10 -> 11: مدفوع الطلبية + سجل الموردين
+          await m.addColumn(purchases, purchases.paidAmount);
+          await migrateSupplierNamesToRegistry();
+        }
+
         if (from < 10) {
           // ✅ Migration 9 -> 10: جداول المحلات والصادر/الوارد
           await m.createTable(shops);
@@ -1069,6 +1078,105 @@ class AppDatabase extends _$AppDatabase {
   Future<int> deleteSupplier(int id) =>
       (delete(suppliers)..where((s) => s.id.equals(id))).go();
 
+  // ==================== سجل الموردين + الآجل ====================
+
+  /// ✅ يرجّع مورد موجود بنفس الاسم أو يعمل واحد جديد ويرجّع الـid
+  /// (بيتستخدم وقت حفظ الطلبية: الاسم الجديد بيتحفظ تلقائي في السجل)
+  Future<int?> ensureSupplier(String rawName, {String? phone}) async {
+    final name = rawName.trim();
+    if (name.isEmpty) return null;
+
+    final found = await customSelect(
+      'SELECT id FROM suppliers WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1',
+      variables: [Variable.withString(name)],
+    ).getSingleOrNull();
+    if (found != null) return found.data['id'] as int;
+
+    return into(suppliers).insert(
+      SuppliersCompanion.insert(
+        name: name,
+        phone: Value(phone == null || phone.trim().isEmpty ? null : phone.trim()),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// ✅ ترحيل أسماء الموردين القديمة (الطلبيات اللي اتسجلت قبل سجل الموردين)
+  /// مرة واحدة وقت الترقية. مايحذفش ولا يغيّر أي اسم، بس يوصّل الطلبية بالمورد.
+  Future<void> migrateSupplierNamesToRegistry() async {
+    try {
+      final rows = await customSelect(
+        "SELECT DISTINCT TRIM(supplier_name) AS name FROM purchases "
+        "WHERE supplier_id IS NULL AND TRIM(COALESCE(supplier_name, '')) <> ''",
+      ).get();
+
+      for (final row in rows) {
+        final name = (row.data['name'] as String?)?.trim() ?? '';
+        if (name.isEmpty) continue;
+        final id = await ensureSupplier(name);
+        if (id == null) continue;
+        await customStatement(
+          'UPDATE purchases SET supplier_id = ? '
+          'WHERE supplier_id IS NULL AND TRIM(supplier_name) = ?',
+          [id, name],
+        );
+      }
+    } catch (_) {
+      // الترحيل مش حرج: أسماء الطلبيات نفسها ما بتتغيّرش، والربط يتم لاحقاً
+    }
+  }
+
+  /// ✅ كل الموردين مع إجمالي الشراء والمدفوع والباقي (الأحدث تعاملاً الأول)
+  Future<List<SupplierSummary>> getSupplierSummaries() async {
+    final rows = await customSelect('''
+      SELECT s.id AS id,
+             s.name AS name,
+             s.phone AS phone,
+             COUNT(p.id) AS orders,
+             COALESCE(SUM(p.total_amount), 0) AS total,
+             COALESCE(SUM(p.paid_amount), 0) AS paid,
+             MAX(p.date) AS last_date
+      FROM suppliers s
+      LEFT JOIN purchases p ON p.supplier_id = s.id
+      GROUP BY s.id
+      ORDER BY last_date DESC, s.name ASC
+    ''').get();
+
+    return rows.map((row) {
+      final total = (row.data['total'] as num?)?.toDouble() ?? 0;
+      final paid = (row.data['paid'] as num?)?.toDouble() ?? 0;
+      return SupplierSummary(
+        id: row.data['id'] as int,
+        name: row.data['name'] as String,
+        phone: row.data['phone'] as String?,
+        orders: (row.data['orders'] as num?)?.toInt() ?? 0,
+        total: total,
+        paid: paid,
+        lastDate: row.data['last_date'] == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(
+                ((row.data['last_date'] as num).toInt()) * 1000),
+      );
+    }).toList();
+  }
+
+  /// ✅ طلبيات مورد واحد (الأحدث أولاً)
+  Future<List<Purchase>> getPurchasesBySupplier(int supplierId) =>
+      (select(purchases)
+            ..where((p) => p.supplierId.equals(supplierId))
+            ..orderBy([(p) => OrderingTerm.desc(p.date)]))
+          .get();
+
+  /// ✅ تسجيل المدفوع في طلبية (الباقي بيتحسب = الإجمالي - المدفوع)
+  Future<void> setPurchasePaid(int purchaseId, double paid) async {
+    final row = await getPurchaseById(purchaseId);
+    if (row == null) return;
+    final value = paid < 0 ? 0.0 : (paid > row.totalAmount ? row.totalAmount : paid);
+    await (update(purchases)..where((p) => p.id.equals(purchaseId))).write(
+      PurchasesCompanion(paidAmount: Value(value)),
+    );
+  }
+
   // ==================== EXPENSES QUERIES ====================
   Future<List<Expense>> getAllExpenses() =>
       (select(expenses)..orderBy([(e) => OrderingTerm.desc(e.date)])).get();
@@ -1637,4 +1745,25 @@ class AppDatabase extends _$AppDatabase {
   }
 }
 
+/// ✅ سطر في صفحة الموردين: المورد وإجمالياته
+class SupplierSummary {
+  final int id;
+  final String name;
+  final String? phone;
+  final int orders;
+  final double total;
+  final double paid;
+  final DateTime? lastDate;
 
+  const SupplierSummary({
+    required this.id,
+    required this.name,
+    this.phone,
+    required this.orders,
+    required this.total,
+    required this.paid,
+    this.lastDate,
+  });
+
+  double get remaining => total - paid;
+}

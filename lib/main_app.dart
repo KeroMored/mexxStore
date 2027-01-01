@@ -7,6 +7,7 @@ import 'core/services/backup_service.dart';
 import 'core/services/cost_visibility.dart';
 import 'features/inventory/presentation/screens/inventory_screen.dart';
 import 'features/inventory/presentation/screens/purchase_orders_screen.dart';
+import 'features/suppliers/presentation/screens/suppliers_screen.dart';
 import 'features/sales/presentation/screens/pos_screen.dart';
 import 'features/sales/presentation/screens/financial_archive_screen.dart';
 import 'features/returns/presentation/screens/returns_screen.dart';
@@ -37,7 +38,7 @@ class _MainAppState extends State<MainApp> {
   /// ✅ ترتيب الوجهات في الشريط الجانبي (لازم يطابق ترتيب القائمتين تحت)
   static const int _posIndex = 0;
   static const int _inventoryIndex = 1;
-  static const int _archiveIndex = 3;
+  static const int _archiveIndex = 4;
 
   int _index = _posIndex;
 
@@ -68,6 +69,7 @@ class _MainAppState extends State<MainApp> {
       ),
       InventoryScreen(database: widget.database, currentUser: widget.currentUser),
       PurchaseOrdersScreen(database: widget.database, currentUser: widget.currentUser),
+      SuppliersScreen(database: widget.database),
       FinancialArchiveScreen(database: widget.database, currentUser: widget.currentUser),
       ReturnsScreen(database: widget.database, currentUser: widget.currentUser),
       TransfersHomeScreen(database: widget.database, currentUser: widget.currentUser),
@@ -100,6 +102,11 @@ class _MainAppState extends State<MainApp> {
           label: 'الطلبيات',
           icon: Icons.receipt_long_outlined,
           selectedIcon: Icons.receipt_long,
+        ),
+        AppDestination(
+          label: 'الموردين',
+          icon: Icons.local_shipping_outlined,
+          selectedIcon: Icons.local_shipping,
         ),
         AppDestination(
           label: 'الأرشيف',

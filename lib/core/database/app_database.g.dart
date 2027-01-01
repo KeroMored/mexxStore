@@ -6383,6 +6383,18 @@ class $PurchasesTable extends Purchases
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _paidAmountMeta = const VerificationMeta(
+    'paidAmount',
+  );
+  @override
+  late final GeneratedColumn<double> paidAmount = GeneratedColumn<double>(
+    'paid_amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _notesMeta = const VerificationMeta('notes');
   @override
   late final GeneratedColumn<String> notes = GeneratedColumn<String>(
@@ -6431,6 +6443,7 @@ class $PurchasesTable extends Purchases
     supplierId,
     supplierName,
     totalAmount,
+    paidAmount,
     notes,
     userId,
     date,
@@ -6478,6 +6491,12 @@ class $PurchasesTable extends Purchases
       );
     } else if (isInserting) {
       context.missing(_totalAmountMeta);
+    }
+    if (data.containsKey('paid_amount')) {
+      context.handle(
+        _paidAmountMeta,
+        paidAmount.isAcceptableOrUnknown(data['paid_amount']!, _paidAmountMeta),
+      );
     }
     if (data.containsKey('notes')) {
       context.handle(
@@ -6530,6 +6549,10 @@ class $PurchasesTable extends Purchases
         DriftSqlType.double,
         data['${effectivePrefix}total_amount'],
       )!,
+      paidAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}paid_amount'],
+      )!,
       notes: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
@@ -6560,6 +6583,9 @@ class Purchase extends DataClass implements Insertable<Purchase> {
   final int? supplierId;
   final String supplierName;
   final double totalAmount;
+
+  /// ✅ المدفوع للمورد في هذه الطلبية (الباقي = الإجمالي - المدفوع)
+  final double paidAmount;
   final String? notes;
   final int? userId;
   final DateTime date;
@@ -6569,6 +6595,7 @@ class Purchase extends DataClass implements Insertable<Purchase> {
     this.supplierId,
     required this.supplierName,
     required this.totalAmount,
+    required this.paidAmount,
     this.notes,
     this.userId,
     required this.date,
@@ -6583,6 +6610,7 @@ class Purchase extends DataClass implements Insertable<Purchase> {
     }
     map['supplier_name'] = Variable<String>(supplierName);
     map['total_amount'] = Variable<double>(totalAmount);
+    map['paid_amount'] = Variable<double>(paidAmount);
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
     }
@@ -6602,6 +6630,7 @@ class Purchase extends DataClass implements Insertable<Purchase> {
           : Value(supplierId),
       supplierName: Value(supplierName),
       totalAmount: Value(totalAmount),
+      paidAmount: Value(paidAmount),
       notes: notes == null && nullToAbsent
           ? const Value.absent()
           : Value(notes),
@@ -6623,6 +6652,7 @@ class Purchase extends DataClass implements Insertable<Purchase> {
       supplierId: serializer.fromJson<int?>(json['supplierId']),
       supplierName: serializer.fromJson<String>(json['supplierName']),
       totalAmount: serializer.fromJson<double>(json['totalAmount']),
+      paidAmount: serializer.fromJson<double>(json['paidAmount']),
       notes: serializer.fromJson<String?>(json['notes']),
       userId: serializer.fromJson<int?>(json['userId']),
       date: serializer.fromJson<DateTime>(json['date']),
@@ -6637,6 +6667,7 @@ class Purchase extends DataClass implements Insertable<Purchase> {
       'supplierId': serializer.toJson<int?>(supplierId),
       'supplierName': serializer.toJson<String>(supplierName),
       'totalAmount': serializer.toJson<double>(totalAmount),
+      'paidAmount': serializer.toJson<double>(paidAmount),
       'notes': serializer.toJson<String?>(notes),
       'userId': serializer.toJson<int?>(userId),
       'date': serializer.toJson<DateTime>(date),
@@ -6649,6 +6680,7 @@ class Purchase extends DataClass implements Insertable<Purchase> {
     Value<int?> supplierId = const Value.absent(),
     String? supplierName,
     double? totalAmount,
+    double? paidAmount,
     Value<String?> notes = const Value.absent(),
     Value<int?> userId = const Value.absent(),
     DateTime? date,
@@ -6658,6 +6690,7 @@ class Purchase extends DataClass implements Insertable<Purchase> {
     supplierId: supplierId.present ? supplierId.value : this.supplierId,
     supplierName: supplierName ?? this.supplierName,
     totalAmount: totalAmount ?? this.totalAmount,
+    paidAmount: paidAmount ?? this.paidAmount,
     notes: notes.present ? notes.value : this.notes,
     userId: userId.present ? userId.value : this.userId,
     date: date ?? this.date,
@@ -6675,6 +6708,9 @@ class Purchase extends DataClass implements Insertable<Purchase> {
       totalAmount: data.totalAmount.present
           ? data.totalAmount.value
           : this.totalAmount,
+      paidAmount: data.paidAmount.present
+          ? data.paidAmount.value
+          : this.paidAmount,
       notes: data.notes.present ? data.notes.value : this.notes,
       userId: data.userId.present ? data.userId.value : this.userId,
       date: data.date.present ? data.date.value : this.date,
@@ -6689,6 +6725,7 @@ class Purchase extends DataClass implements Insertable<Purchase> {
           ..write('supplierId: $supplierId, ')
           ..write('supplierName: $supplierName, ')
           ..write('totalAmount: $totalAmount, ')
+          ..write('paidAmount: $paidAmount, ')
           ..write('notes: $notes, ')
           ..write('userId: $userId, ')
           ..write('date: $date, ')
@@ -6703,6 +6740,7 @@ class Purchase extends DataClass implements Insertable<Purchase> {
     supplierId,
     supplierName,
     totalAmount,
+    paidAmount,
     notes,
     userId,
     date,
@@ -6716,6 +6754,7 @@ class Purchase extends DataClass implements Insertable<Purchase> {
           other.supplierId == this.supplierId &&
           other.supplierName == this.supplierName &&
           other.totalAmount == this.totalAmount &&
+          other.paidAmount == this.paidAmount &&
           other.notes == this.notes &&
           other.userId == this.userId &&
           other.date == this.date &&
@@ -6727,6 +6766,7 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
   final Value<int?> supplierId;
   final Value<String> supplierName;
   final Value<double> totalAmount;
+  final Value<double> paidAmount;
   final Value<String?> notes;
   final Value<int?> userId;
   final Value<DateTime> date;
@@ -6736,6 +6776,7 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
     this.supplierId = const Value.absent(),
     this.supplierName = const Value.absent(),
     this.totalAmount = const Value.absent(),
+    this.paidAmount = const Value.absent(),
     this.notes = const Value.absent(),
     this.userId = const Value.absent(),
     this.date = const Value.absent(),
@@ -6746,6 +6787,7 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
     this.supplierId = const Value.absent(),
     required String supplierName,
     required double totalAmount,
+    this.paidAmount = const Value.absent(),
     this.notes = const Value.absent(),
     this.userId = const Value.absent(),
     required DateTime date,
@@ -6758,6 +6800,7 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
     Expression<int>? supplierId,
     Expression<String>? supplierName,
     Expression<double>? totalAmount,
+    Expression<double>? paidAmount,
     Expression<String>? notes,
     Expression<int>? userId,
     Expression<DateTime>? date,
@@ -6768,6 +6811,7 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
       if (supplierId != null) 'supplier_id': supplierId,
       if (supplierName != null) 'supplier_name': supplierName,
       if (totalAmount != null) 'total_amount': totalAmount,
+      if (paidAmount != null) 'paid_amount': paidAmount,
       if (notes != null) 'notes': notes,
       if (userId != null) 'user_id': userId,
       if (date != null) 'date': date,
@@ -6780,6 +6824,7 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
     Value<int?>? supplierId,
     Value<String>? supplierName,
     Value<double>? totalAmount,
+    Value<double>? paidAmount,
     Value<String?>? notes,
     Value<int?>? userId,
     Value<DateTime>? date,
@@ -6790,6 +6835,7 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
       supplierId: supplierId ?? this.supplierId,
       supplierName: supplierName ?? this.supplierName,
       totalAmount: totalAmount ?? this.totalAmount,
+      paidAmount: paidAmount ?? this.paidAmount,
       notes: notes ?? this.notes,
       userId: userId ?? this.userId,
       date: date ?? this.date,
@@ -6811,6 +6857,9 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
     }
     if (totalAmount.present) {
       map['total_amount'] = Variable<double>(totalAmount.value);
+    }
+    if (paidAmount.present) {
+      map['paid_amount'] = Variable<double>(paidAmount.value);
     }
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
@@ -6834,6 +6883,7 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
           ..write('supplierId: $supplierId, ')
           ..write('supplierName: $supplierName, ')
           ..write('totalAmount: $totalAmount, ')
+          ..write('paidAmount: $paidAmount, ')
           ..write('notes: $notes, ')
           ..write('userId: $userId, ')
           ..write('date: $date, ')
@@ -15063,6 +15113,7 @@ typedef $$PurchasesTableCreateCompanionBuilder =
       Value<int?> supplierId,
       required String supplierName,
       required double totalAmount,
+      Value<double> paidAmount,
       Value<String?> notes,
       Value<int?> userId,
       required DateTime date,
@@ -15074,6 +15125,7 @@ typedef $$PurchasesTableUpdateCompanionBuilder =
       Value<int?> supplierId,
       Value<String> supplierName,
       Value<double> totalAmount,
+      Value<double> paidAmount,
       Value<String?> notes,
       Value<int?> userId,
       Value<DateTime> date,
@@ -15164,6 +15216,11 @@ class $$PurchasesTableFilterComposer
 
   ColumnFilters<double> get totalAmount => $composableBuilder(
     column: $table.totalAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get paidAmount => $composableBuilder(
+    column: $table.paidAmount,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -15278,6 +15335,11 @@ class $$PurchasesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get paidAmount => $composableBuilder(
+    column: $table.paidAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get notes => $composableBuilder(
     column: $table.notes,
     builder: (column) => ColumnOrderings(column),
@@ -15359,6 +15421,11 @@ class $$PurchasesTableAnnotationComposer
 
   GeneratedColumn<double> get totalAmount => $composableBuilder(
     column: $table.totalAmount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get paidAmount => $composableBuilder(
+    column: $table.paidAmount,
     builder: (column) => column,
   );
 
@@ -15479,6 +15546,7 @@ class $$PurchasesTableTableManager
                 Value<int?> supplierId = const Value.absent(),
                 Value<String> supplierName = const Value.absent(),
                 Value<double> totalAmount = const Value.absent(),
+                Value<double> paidAmount = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<int?> userId = const Value.absent(),
                 Value<DateTime> date = const Value.absent(),
@@ -15488,6 +15556,7 @@ class $$PurchasesTableTableManager
                 supplierId: supplierId,
                 supplierName: supplierName,
                 totalAmount: totalAmount,
+                paidAmount: paidAmount,
                 notes: notes,
                 userId: userId,
                 date: date,
@@ -15499,6 +15568,7 @@ class $$PurchasesTableTableManager
                 Value<int?> supplierId = const Value.absent(),
                 required String supplierName,
                 required double totalAmount,
+                Value<double> paidAmount = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<int?> userId = const Value.absent(),
                 required DateTime date,
@@ -15508,6 +15578,7 @@ class $$PurchasesTableTableManager
                 supplierId: supplierId,
                 supplierName: supplierName,
                 totalAmount: totalAmount,
+                paidAmount: paidAmount,
                 notes: notes,
                 userId: userId,
                 date: date,

@@ -603,9 +603,13 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
         // ===== 4) الرأس والإجمالي =====
         final refreshed = await widget.database.getPurchaseItems(order.id);
         final total = refreshed.fold<double>(0, (sum, l) => sum + l.lineTotal);
+        // ✅ اسم المورد بعد التعديل يتوصل بسجل الموردين (ويتضاف لو جديد)
+        final editedSupplierName = _supplierController.text.trim();
+        final editedSupplierId = await widget.database.ensureSupplier(editedSupplierName);
         await widget.database.updatePurchase(
           order.toCompanion(true).copyWith(
-            supplierName: drift.Value(_supplierController.text.trim()),
+            supplierName: drift.Value(editedSupplierName),
+            supplierId: drift.Value(editedSupplierId),
             notes: drift.Value(
               _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
             ),
@@ -692,6 +696,66 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
       }
       await LabelPrinter.printLabels(context, labels);
     }
+  }
+
+  /// ✅ تسجيل دفعة للمورد على هذه الطلبية (الباقي بينقص)
+  Future<void> _recordPayment() async {
+    final order = _order;
+    if (order == null) return;
+
+    final remaining = order.totalAmount - order.paidAmount;
+    if (remaining <= 0.005) return;
+
+    final amountController = TextEditingController(text: remaining.toStringAsFixed(2));
+
+    final amount = await showOwnedDialog<double>(
+      context: context,
+      controllers: [amountController],
+      builder: (ctx) => AlertDialog(
+        title: Text('تسجيل دفعة — طلبية #${order.id}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('إجمالي الطلبية: ${order.totalAmount.toStringAsFixed(2)} ج.م'),
+            Text('المدفوع: ${order.paidAmount.toStringAsFixed(2)} ج.م'),
+            Text(
+              'الباقي: ${remaining.toStringAsFixed(2)} ج.م',
+              style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: amountController,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'قيمة الدفعة (ج.م)',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.payments_outlined),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final value = double.tryParse(amountController.text.trim());
+              if (value == null || value <= 0) return;
+              Navigator.pop(ctx, value);
+            },
+            child: const Text('تسجيل'),
+          ),
+        ],
+      ),
+    );
+
+    if (amount == null) return;
+    await widget.database.setPurchasePaid(order.id, order.paidAmount + amount);
+    await _load();
   }
 
   Future<void> _printLabels() async {
@@ -990,6 +1054,35 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                               color: Colors.green.shade800,
                             ),
                           ),
+                          if (!_editing && _order != null) ...[
+                            const SizedBox(width: 18),
+                            Text(
+                              'المدفوع: ${_order!.paidAmount.toStringAsFixed(2)} ج.م',
+                              style: const TextStyle(fontSize: 13, color: Colors.black87),
+                            ),
+                            const SizedBox(width: 14),
+                            Text(
+                              'الباقي: ${(_order!.totalAmount - _order!.paidAmount).toStringAsFixed(2)} ج.م',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: (_order!.totalAmount - _order!.paidAmount) > 0.005
+                                    ? Colors.red.shade700
+                                    : Colors.green.shade800,
+                              ),
+                            ),
+                            if ((_order!.totalAmount - _order!.paidAmount) > 0.005) ...[
+                              const SizedBox(width: 12),
+                              SizedBox(
+                                height: 40,
+                                child: OutlinedButton.icon(
+                                  onPressed: _recordPayment,
+                                  icon: const Icon(Icons.payments_outlined, size: 18),
+                                  label: const Text('تسجيل دفعة'),
+                                ),
+                              ),
+                            ],
+                          ],
                           if (_editing) ...[
                             const SizedBox(width: 16),
                             SizedBox(
