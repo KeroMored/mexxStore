@@ -17,68 +17,124 @@ class BackupService {
   /// ✅ اسم ملف الإعدادات داخل النسخة الاحتياطية
   static const String _settingsFileName = 'settings.json';
 
-  /// ✅ الإعدادات المحفوظة في SharedPreferences (خارج قاعدة البيانات)
-  /// بدونها تفقد الاستعادة اسم المتجر والأرقام والضريبة وحالة التفعيل
-  static const List<String> _stringSettings = [
-    'store_name',
-    'store_address',
-    'store_phone',
-    'activation_date',
-  ];
-  static const List<String> _stringListSettings = [
-    'store_phones_additional',
-  ];
-  static const List<String> _doubleSettings = ['tax_rate'];
-  static const List<String> _boolSettings = ['app_activated'];
+  /// ✅ ملف بيان داخل النسخة: إصدار القاعدة وعدد صفوف كل جدول ومفاتيح
+  /// الإعدادات، عشان يبان بالظبط إيه اللي جوه النسخة.
+  static const String _manifestFileName = 'manifest.json';
 
+  /// ✅ مفتاح بيقول إن الإعدادات دي كاملة (كل مفاتيح التطبيق).
+  /// النسخ القديمة ماكانتش كده، وكانت بتحتوي على مفاتيح محددة بس.
+  static const String _completeKey = '_complete';
+
+  /// ✅ نقرأ كل مفاتيح الإعدادات المحفوظة في SharedPreferences، من غير
+  /// قائمة ثابتة، عشان أي إعداد جديد يدخل النسخة تلقائياً.
   Future<Map<String, dynamic>> _readSettings() async {
     final prefs = await SharedPreferences.getInstance();
     final data = <String, dynamic>{};
 
-    for (final key in _stringSettings) {
-      final value = prefs.getString(key);
-      if (value != null) data[key] = value;
-    }
-    for (final key in _stringListSettings) {
-      final value = prefs.getStringList(key);
-      if (value != null) data[key] = value;
-    }
-    for (final key in _doubleSettings) {
-      final value = prefs.getDouble(key);
-      if (value != null) data[key] = value;
-    }
-    for (final key in _boolSettings) {
-      final value = prefs.getBool(key);
-      if (value != null) data[key] = value;
+    for (final key in prefs.getKeys()) {
+      final value = prefs.get(key);
+      if (value is String || value is bool || value is int || value is double) {
+        data[key] = value;
+      } else if (value is List) {
+        data[key] = value.map((e) => e.toString()).toList(growable: false);
+      }
     }
 
     return data;
   }
 
+  /// ✅ استعادة الإعدادات: بتتعامل مع النسخ الجديدة (كل المفاتيح) والقديمة
+  /// (مفاتيح محددة) بنفس الطريقة، وبتشيل أي مفتاح مش موجود في النسخة لو
+  /// النسخة معلّمة إنها كاملة.
   Future<void> _applySettings(Map<String, dynamic> data) async {
     final prefs = await SharedPreferences.getInstance();
 
-    for (final key in _stringSettings) {
-      final value = data[key];
-      if (value is String) await prefs.setString(key, value);
+    final isComplete = data[_completeKey] == true;
+    final values = data['values'];
+
+    final Map<String, dynamic> actual = values is Map
+        ? values.map((key, value) => MapEntry(key.toString(), value))
+        : (Map<String, dynamic>.from(data)..remove(_completeKey));
+
+    if (isComplete) {
+      for (final key in prefs.getKeys().toList()) {
+        if (!actual.containsKey(key)) await prefs.remove(key);
+      }
     }
-    for (final key in _stringListSettings) {
-      final value = data[key];
-      if (value is List) {
+
+    for (final entry in actual.entries) {
+      final value = entry.value;
+      if (value is String) {
+        await prefs.setString(entry.key, value);
+      } else if (value is bool) {
+        await prefs.setBool(entry.key, value);
+      } else if (value is int) {
+        await prefs.setInt(entry.key, value);
+      } else if (value is double) {
+        await prefs.setDouble(entry.key, value);
+      } else if (value is num) {
+        await prefs.setDouble(entry.key, value.toDouble());
+      } else if (value is List) {
         await prefs.setStringList(
-          key,
-          value.whereType<String>().toList(growable: false),
+          entry.key,
+          value.map((e) => e.toString()).toList(growable: false),
         );
       }
     }
-    for (final key in _doubleSettings) {
-      final value = data[key];
-      if (value is num) await prefs.setDouble(key, value.toDouble());
+  }
+
+  /// ✅ بيان النسخة: إصدار القاعدة + عدد صفوف كل جدول + مفاتيح الإعدادات.
+  /// الفايدة إنه يثبت إن كل الجداول موجودة، وأي جدول جديد يظهر فيه تلقائياً.
+  Future<Map<String, dynamic>> _buildManifest(List<String> settingsKeys) async {
+    final tables = <String, int>{};
+
+    for (final table in database.allTables) {
+      try {
+        final row = await database
+            .customSelect('SELECT COUNT(*) AS c FROM "${table.actualTableName}"')
+            .getSingle();
+        tables[table.actualTableName] = (row.data['c'] as int?) ?? 0;
+      } catch (_) {
+        tables[table.actualTableName] = -1;
+      }
     }
-    for (final key in _boolSettings) {
-      final value = data[key];
-      if (value is bool) await prefs.setBool(key, value);
+
+    return {
+      'app': 'mexxStore',
+      'schema_version': database.schemaVersion,
+      'created_at': DateTime.now().toIso8601String(),
+      'database_file': kDatabaseFileName,
+      'tables': tables,
+      'settings_keys': settingsKeys,
+    };
+  }
+
+  /// ✅ لقطة متسقة من قاعدة البيانات.
+  /// `VACUUM INTO` بتكتب ملف واحد كامل فيه كل حاجة (حتى اللي لسه في WAL)،
+  /// فمفيش خطر إن صفوف جديدة تفضل بره النسخة. لو مش متاحة، بنعمل
+  /// checkpoint وننسخ الملف زي الأول.
+  Future<File> _snapshotDatabase(File dbFile) async {
+    final snapshot = File('${dbFile.path}.backup_tmp');
+    await _deleteIfExists(snapshot);
+
+    try {
+      final escapedPath = snapshot.path.replaceAll("'", "''");
+      await database.customStatement("VACUUM INTO '$escapedPath'");
+      if (await snapshot.exists() && await snapshot.length() > 0) {
+        return snapshot;
+      }
+    } catch (_) {
+      // نكمل بالطريقة الاحتياطية تحت
     }
+
+    try {
+      await database.customStatement('PRAGMA wal_checkpoint(TRUNCATE);');
+    } catch (_) {
+      // ليست كل قواعد البيانات في وضع WAL، ولا مشكلة في ذلك
+    }
+
+    await dbFile.copy(snapshot.path);
+    return snapshot;
   }
 
   Future<void> _deleteIfExists(File file) async {
@@ -106,13 +162,6 @@ class BackupService {
         );
       }
 
-      // ✅ تفريغ سجل WAL (إن كان مستخدماً) قبل النسخ حتى تكون النسخة متسقة
-      try {
-        await database.customStatement('PRAGMA wal_checkpoint(TRUNCATE);');
-      } catch (_) {
-        // ليست كل قواعد البيانات في وضع WAL، ولا مشكلة في ذلك
-      }
-
       // Create backup filename with timestamp
       final timestamp = DateFormat('yyyy-MM-dd_HH-mm-ss').format(DateTime.now());
       final backupFileName = '${prefix}_$timestamp.zip';
@@ -133,20 +182,40 @@ class BackupService {
 
       final backupPath = p.join(backupDir.path, backupFileName);
 
+      // ✅ لقطة كاملة ومتسقة من قاعدة البيانات (كل الجداول: الموردين،
+      //    الصادر والوارد، الألوان والمقاسات، السجل… إلخ)
+      final snapshot = await _snapshotDatabase(dbFile);
+
+      // ✅ كل إعدادات التطبيق من SharedPreferences (مش قائمة ثابتة)
+      final settings = await _readSettings();
+
+      // ✅ بيان بيوضح كل جدول وعدد صفوفه ومفاتيح الإعدادات
+      final manifest = await _buildManifest(settings.keys.toList()..sort());
+
       // Create archive
       final encoder = ZipFileEncoder();
       encoder.create(backupPath);
 
-      // Add database file (بالاسم الصحيح داخل الأرشيف)
-      encoder.addFile(dbFile, kDatabaseFileName);
+      try {
+        // Add database snapshot (بالاسم الصحيح داخل الأرشيف)
+        encoder.addFile(snapshot, kDatabaseFileName);
 
-      // ✅ إضافة إعدادات التطبيق (اسم المتجر، الأرقام، الضريبة، التفعيل)
-      final settingsFile = File(p.join(backupDir.path, 'backup_settings.tmp'));
-      await settingsFile.writeAsString(jsonEncode(await _readSettings()));
-      encoder.addFile(settingsFile, _settingsFileName);
-      await _deleteIfExists(settingsFile);
+        final settingsFile = File(p.join(backupDir.path, 'backup_settings.tmp'));
+        await settingsFile.writeAsString(jsonEncode({
+          _completeKey: true,
+          'values': settings,
+        }));
+        encoder.addFile(settingsFile, _settingsFileName);
+        await _deleteIfExists(settingsFile);
 
-      encoder.close();
+        final manifestFile = File(p.join(backupDir.path, 'backup_manifest.tmp'));
+        await manifestFile.writeAsString(jsonEncode(manifest));
+        encoder.addFile(manifestFile, _manifestFileName);
+        await _deleteIfExists(manifestFile);
+      } finally {
+        encoder.close();
+        await _deleteIfExists(snapshot);
+      }
 
       final backupFileSize = await File(backupPath).length();
 

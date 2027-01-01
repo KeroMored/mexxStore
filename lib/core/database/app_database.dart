@@ -1377,23 +1377,52 @@ class AppDatabase extends _$AppDatabase {
   }
   
   /// حذف كل شيء في قاعدة البيانات ماعدا المستخدمين وبيانات التفعيل (باسورد 369963)
+  ///
+  /// ✅ الجداول اللي بتتحذف أولاً هي الأبناء (اللي فيها مفاتيح أجنبية)، وبعدين
+  /// الآباء. وأي جدول جديد يتضاف للداتابيز بيتحذف تلقائياً حتى لو محدش
+  /// افتكره، إلا لو اتسجل في [_preservedTables] عن قصد.
   Future<void> deleteEverything() async {
-    // حذف البيانات بالترتيب الصحيح (بسبب العلاقات)
-    await delete(saleItems).go();
-    await delete(returnItems).go();
-    await delete(purchaseItems).go();
-    
-    await delete(sales).go();
-    await delete(returns).go();
-    await delete(purchases).go();
-    
-    await delete(items).go();
-    await delete(expenses).go();
-    await delete(customers).go();
-    await delete(suppliers).go();
-    await delete(shifts).go();
-    await delete(auditLogs).go();
+    await transaction(() async {
+      final preserved = _preservedTables;
+      final ordered = <TableInfo<Table, dynamic>>[
+        // الأبناء الأول
+        transferItems,
+        purchaseItems,
+        saleItems,
+        returnItems,
+        // ثم الآباء
+        transfers,
+        purchases,
+        sales,
+        returns,
+        items,
+        expenses,
+        customers,
+        suppliers,
+        shifts,
+        auditLogs,
+        shops,
+        availableColors,
+        availableSizes,
+      ];
+
+      final handled = ordered.toSet();
+
+      // ✅ أي جدول جديد مش في القائمة ومش محفوظ: يتحذف برضه
+      final remaining = allTables
+          .where((table) => !preserved.contains(table) && !handled.contains(table))
+          .toList(growable: false);
+
+      for (final table in [...ordered, ...remaining]) {
+        if (preserved.contains(table)) continue;
+        await delete(table).go();
+      }
+    });
   }
+
+  /// ✅ الجداول اللي «حذف كل شيء» بيسيبها عن قصد:
+  /// المستخدمين (عشان يقدر يدخل تاني) — التفعيل نفسه في SharedPreferences.
+  Set<TableInfo<Table, dynamic>> get _preservedTables => {users};
   
   /// حساب قيمة المخزون الحالي (بسعر البيع: price × stockQty)
   Future<double> getCurrentInventoryValue() async {
