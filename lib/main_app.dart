@@ -39,6 +39,7 @@ class _MainAppState extends State<MainApp> {
   static const int _posIndex = 0;
   static const int _inventoryIndex = 1;
   static const int _archiveIndex = 4;
+  static const int _suppliersIndex = 3;
 
   int _index = _posIndex;
 
@@ -153,9 +154,14 @@ class _MainAppState extends State<MainApp> {
     if (index != _inventoryIndex) {
       CostVisibility.instance.setVisible(false);
     }
-    // إذا كان الأرشيف، اطلب الباسورد
+    // ✅ الأرشيف والموردين محميين بباسورد
     if (index == _archiveIndex) {
-      final canAccess = await _showPasswordDialog();
+      final canAccess = await _showPasswordDialog('الأرشيف المالي');
+      if (canAccess) {
+        setState(() => _index = index);
+      }
+    } else if (index == _suppliersIndex) {
+      final canAccess = await _showPasswordDialog('الموردين');
       if (canAccess) {
         setState(() => _index = index);
       }
@@ -163,8 +169,8 @@ class _MainAppState extends State<MainApp> {
       setState(() => _index = index);
     }
   }
-  
-  Future<bool> _showPasswordDialog() async {
+
+  Future<bool> _showPasswordDialog(String sectionLabel) async {
     final passwordController = TextEditingController();
 
     final result = await showOwnedDialog<bool>(
@@ -183,9 +189,9 @@ class _MainAppState extends State<MainApp> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'يرجى إدخال كلمة المرور للوصول إلى الأرشيف المالي',
-              style: TextStyle(fontSize: 14),
+            Text(
+              'يرجى إدخال كلمة المرور للوصول إلى $sectionLabel',
+              style: const TextStyle(fontSize: 14),
             ),
             const SizedBox(height: 16),
             TextField(

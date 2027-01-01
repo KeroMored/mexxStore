@@ -67,10 +67,15 @@ class PurchaseOrderDetailScreen extends StatefulWidget {
   final AppDatabase database;
   final int purchaseId;
 
+  /// ✅ فلوس المورد (المدفوع / الباقي / تسجيل دفعة) تظهر فقط لما الدخول
+  /// يكون من صفحة الموردين. الدخول من صفحة الطلبيات لا يعرضها.
+  final bool showSupplierPayments;
+
   const PurchaseOrderDetailScreen({
     super.key,
     required this.database,
     required this.purchaseId,
+    this.showSupplierPayments = false,
   });
 
   @override
@@ -1054,7 +1059,9 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                               color: Colors.green.shade800,
                             ),
                           ),
-                          if (!_editing && _order != null) ...[
+                          if (!_editing &&
+                              _order != null &&
+                              widget.showSupplierPayments) ...[
                             const SizedBox(width: 18),
                             Text(
                               'المدفوع: ${_order!.paidAmount.toStringAsFixed(2)} ج.م',

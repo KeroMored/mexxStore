@@ -125,6 +125,7 @@ class _SupplierDetailScreenState extends State<SupplierDetailScreen> {
         builder: (context) => PurchaseOrderDetailScreen(
           database: widget.database,
           purchaseId: order.id,
+          showSupplierPayments: true,
         ),
       ),
     );
